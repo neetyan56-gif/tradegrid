@@ -1,0 +1,7 @@
+{
+  "name": "tradegrid-production",
+  "pages_build_output_dir": "../../dist",
+  "compatibility_date": "2026-01-01",
+  // Private link to the API Worker, which has no public address of its own.
+  "services": [{ "binding": "API", "service": "tradegrid-api-production" }]
+}

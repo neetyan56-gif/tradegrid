@@ -5,4 +5,4 @@ import '@fontsource-variable/inter';
 import './styles.css';
 import App from './App';
 import { SessionProvider } from './session';
-createRoot(document.getElementById('root')!).render(<React.StrictMode><BrowserRouter><SessionProvider><App /></SessionProvider></BrowserRouter></React.StrictMode>);
+createRoot(document.getElementById('root')!).render(<React.StrictMode>{import.meta.env.MODE === 'staging' && <p className="bg-amber-100 px-4 py-2 text-center text-sm font-semibold text-midnight">Staging. Use made-up people and businesses only.</p>}<BrowserRouter><SessionProvider><App /></SessionProvider></BrowserRouter></React.StrictMode>);

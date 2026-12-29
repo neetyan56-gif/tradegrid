@@ -9,6 +9,8 @@
     "typecheck": "tsc --noEmit",
     "db:migrate": "wrangler d1 migrations apply DB --local",
     "db:check": "wrangler d1 execute DB --local --command \"SELECT id, name FROM trades ORDER BY name\"",
+    "db:migrate:staging": "wrangler d1 migrations apply DB --env staging --remote",
+    "deploy:staging": "wrangler deploy --env staging",
     "test": "vitest run"
   },
   "dependencies": {

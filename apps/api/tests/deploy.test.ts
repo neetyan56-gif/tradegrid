@@ -1,0 +1,62 @@
+import { describe, expect, it, vi } from 'vitest';
+import { unstable_readConfig } from 'wrangler';
+import { onRequest } from '../../web/deploy/gateway';
+
+const PASSWORD = 'a-long-made-up-test-password';
+const basic = (password: string) => ({ Authorization: `Basic ${btoa(`tradegrid:${password}`)}` });
+
+async function visit(path: string, headers: Record<string, string> = {}, SITE_PASSWORD: string | undefined = PASSWORD) {
+  const api = vi.fn(async (_request: Request) => new Response(null, { status: 302, headers: { Location: 'https://idp.example/', 'Set-Cookie': 'a=b' } }));
+  const next = vi.fn(async () => new Response('page'));
+  const res = await onRequest({ request: new Request(`https://tradegrid-staging.pages.dev${path}`, { headers }), env: { API: { fetch: api }, SITE_PASSWORD }, next } as unknown as Parameters<typeof onRequest>[0]);
+  return { res, api, next };
+}
+
+describe('site gateway', () => {
+  it('stays closed when the password is missing or short', async () => {
+    for (const [password, sent] of [['', ''], ['short', 'short']] as const) {
+      const { res, api, next } = await visit('/api/v1/health', basic(sent), password);
+      expect(res.status).toBe(503);
+      expect(api).not.toHaveBeenCalled();
+      expect(next).not.toHaveBeenCalled();
+    }
+  });
+  it('asks for the password before any page, file or API call', async () => {
+    for (const path of ['/', '/assets/index.js', '/api/v1/health']) for (const headers of [{}, basic('wrong')]) {
+      const { res, api, next } = await visit(path, headers);
+      expect(res.status).toBe(401);
+      expect(res.headers.get('WWW-Authenticate')).toContain('Basic');
+      expect(api).not.toHaveBeenCalled();
+      expect(next).not.toHaveBeenCalled();
+    }
+  });
+  it('sends only /api to the Worker, without the password, and passes redirects and cookies back', async () => {
+    const { res, api, next } = await visit('/api/v1/auth/login?signup=1', { ...basic(PASSWORD), Cookie: 'c=d', 'CF-Connecting-IP': '192.0.2.1' });
+    const sent = api.mock.calls[0]![0];
+    expect(sent.url).toBe('https://tradegrid-staging.pages.dev/api/v1/auth/login?signup=1');
+    expect(sent.redirect).toBe('manual');
+    expect(Object.fromEntries(sent.headers)).toEqual({ cookie: 'c=d', 'cf-connecting-ip': '192.0.2.1' });
+    expect([res.status, res.headers.get('Location'), res.headers.get('Set-Cookie')]).toEqual([302, 'https://idp.example/', 'a=b']);
+    expect(next).not.toHaveBeenCalled();
+    expect(await (await visit('/apiary', basic(PASSWORD))).res.text()).toBe('page');
+  });
+});
+
+describe('deployment config', () => {
+  const read = (env?: string) => unstable_readConfig({ config: 'wrangler.jsonc', env });
+  it('never enables demo sign-in or a public API address', () => {
+    expect(read().vars).not.toHaveProperty('AUTH_MODE');
+    for (const env of ['staging', 'production']) {
+      const config = read(env);
+      expect(config).toMatchObject({ name: `tradegrid-api-${env}`, workers_dev: false, preview_urls: false, vars: { APP_ORIGIN: `https://tradegrid-${env}.pages.dev`, AUTH_MODE: 'oidc' } });
+      expect(config.routes ?? []).toEqual([]);
+      const site = unstable_readConfig({ config: `../web/deploy/${env}/wrangler.jsonc` });
+      expect(site).toMatchObject({ name: `tradegrid-${env}`, services: [{ binding: 'API', service: config.name }] });
+    }
+  });
+  it('gives every environment its own database and rate limiter', () => {
+    const all = [read(), read('staging'), read('production')];
+    expect(new Set(all.map(c => c.d1_databases[0]!.database_id)).size).toBe(3);
+    expect(new Set(all.map(c => c.ratelimits[0]!.namespace_id)).size).toBe(3);
+  });
+});

@@ -13,6 +13,8 @@
     "typecheck": "pnpm -r typecheck",
     "db:migrate": "pnpm --filter @tradegrid/api db:migrate",
     "db:check": "pnpm --filter @tradegrid/api db:check",
+    "db:migrate:staging": "pnpm --filter @tradegrid/api db:migrate:staging",
+    "deploy:staging": "pnpm typecheck && pnpm test && pnpm --filter @tradegrid/api run deploy:staging && pnpm --filter @tradegrid/web run deploy:staging",
     "test": "pnpm --filter @tradegrid/api test"
   }
 }

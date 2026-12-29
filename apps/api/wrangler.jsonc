@@ -4,7 +4,7 @@
   "compatibility_date": "2026-01-01",
   "workers_dev": false,
   "preview_urls": false,
-  // AUTH_MODE is deliberately absent: only the local "dev" script turns on demo sign-in.
+  // These top-level settings are for local development. AUTH_MODE is deliberately absent: only the local "dev" script turns on demo sign-in.
   "vars": {
     "APP_ORIGIN": "http://localhost:5173"
   },
@@ -22,5 +22,51 @@
       "database_id": "00000000-0000-4000-8000-000000000001",
       "migrations_dir": "../../packages/database/migrations"
     }
-  ]
+  ],
+  // Deployed copies: tradegrid-api-staging and tradegrid-api-production. Neither has a public address; only the
+  // Pages project of the same environment can call it. OIDC_* values are set with "wrangler secret put".
+  "env": {
+    "staging": {
+      "vars": {
+        "APP_ORIGIN": "https://tradegrid-staging.pages.dev",
+        "AUTH_MODE": "oidc"
+      },
+      "ratelimits": [
+        {
+          "name": "AUTH_LIMITER",
+          "namespace_id": "3022",
+          "simple": { "limit": 30, "period": 60 }
+        }
+      ],
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "tradegrid-staging",
+          "database_id": "REPLACE_WITH_STAGING_DATABASE_ID",
+          "migrations_dir": "../../packages/database/migrations"
+        }
+      ]
+    },
+    "production": {
+      "vars": {
+        "APP_ORIGIN": "https://tradegrid-production.pages.dev",
+        "AUTH_MODE": "oidc"
+      },
+      "ratelimits": [
+        {
+          "name": "AUTH_LIMITER",
+          "namespace_id": "3023",
+          "simple": { "limit": 30, "period": 60 }
+        }
+      ],
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "tradegrid-production",
+          "database_id": "REPLACE_WITH_PRODUCTION_DATABASE_ID",
+          "migrations_dir": "../../packages/database/migrations"
+        }
+      ]
+    }
+  }
 }
