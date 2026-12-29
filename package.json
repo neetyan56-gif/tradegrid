@@ -1,0 +1,17 @@
+{
+  "name": "tradegrid",
+  "private": true,
+  "version": "0.1.0",
+  "packageManager": "pnpm@10.11.0",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "dev": "pnpm --parallel --filter @tradegrid/web --filter @tradegrid/api dev",
+    "build": "pnpm --filter @tradegrid/web build",
+    "typecheck": "pnpm -r typecheck",
+    "db:migrate": "pnpm --filter @tradegrid/api db:migrate",
+    "db:check": "pnpm --filter @tradegrid/api db:check",
+    "test": "pnpm --filter @tradegrid/api test"
+  }
+}

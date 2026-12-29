@@ -1,0 +1,25 @@
+{
+  "name": "@tradegrid/api",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev --local --ip localhost --port 8787",
+    "typecheck": "tsc --noEmit",
+    "db:migrate": "wrangler d1 migrations apply DB --local",
+    "db:check": "wrangler d1 execute DB --local --command \"SELECT id, name FROM trades ORDER BY name\"",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@tradegrid/shared": "workspace:*",
+    "hono": "^4.8.0",
+    "zod": "^3.25.0",
+    "drizzle-orm": "^0.44.0"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4.20250601.0",
+    "wrangler": "^4.20.0",
+    "typescript": "~5.8.3",
+    "vitest": "^3.2.0"
+  }
+}
