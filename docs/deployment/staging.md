@@ -43,7 +43,7 @@ Run from the repository root on your own computer, after `pnpm install`. Do not 
 
    In `apps/api/wrangler.jsonc`, replace `REPLACE_WITH_STAGING_DATABASE_ID` with the printed `database_id`. It is not a secret, so commit it.
 
-3. Apply the migrations. Expect 0001, 0003 and 0004; 0002 does not exist.
+3. Apply the migrations. Expect 0001, 0003, 0004 and 0005 (only the ones not yet applied); 0002 does not exist.
 
    ```bash
    pnpm db:migrate:staging

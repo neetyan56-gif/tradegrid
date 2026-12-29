@@ -5,7 +5,7 @@ import { cookieOf, ORIGIN, register, send, setup } from './helpers';
 
 let t: Awaited<ReturnType<typeof setup>>;
 beforeAll(async () => { t = await setup(); }, 60_000);
-afterAll(() => t.close());
+afterAll(() => t?.close()); // t is unset when setup fails; its own error is the one to show
 
 describe('demo sessions', () => {
   it('registers, stores only a token hash, and revokes on logout', async () => {

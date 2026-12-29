@@ -4,7 +4,7 @@ import { business, createWorkspace, register, send, setup } from './helpers';
 
 let t: Awaited<ReturnType<typeof setup>>;
 beforeAll(async () => { t = await setup(); }, 60_000);
-afterAll(() => t.close());
+afterAll(() => t?.close()); // t is unset when setup fails; its own error is the one to show
 const count = async (table: string) => (await t.env.DB.prepare(`SELECT COUNT(*) AS n FROM ${table}`).first<{ n: number }>())!.n;
 
 describe('approved catalog', () => {
@@ -15,15 +15,21 @@ describe('approved catalog', () => {
     expect(Object.fromEntries(catalog.rates.map(r => [r.feature_id, r.credits_per_unit]))).toEqual({ inbox: 1, invoice: 2, receipt: 4, receptionist: 14, vision: 18 });
     expect(catalog.trades).toHaveLength(6);
   });
-  it('holds the approved Essential preset for every trade, in units at approved rates', async () => {
-    const catalog = await (await send(t.env, '/catalog')).json() as Catalog;
+  // Units per month: receptionist minutes, vision minutes, receipts, invoices, inbox messages.
+  it.each([
+    ['starter', 240, { plumbing: [0, 0, 20, 40, 80], electrical: [0, 0, 25, 40, 60], hvac: [0, 0, 15, 45, 90], roofing: [0, 0, 30, 40, 40], construction: [0, 0, 30, 40, 40], landscaping: [0, 0, 20, 50, 60] }],
+    ['essential', 1480, { plumbing: [50, 10, 50, 100, 200], electrical: [40, 10, 75, 120, 200], hvac: [60, 5, 40, 95, 200], roofing: [20, 0, 150, 200, 200], construction: [20, 0, 150, 200, 200], landscaping: [40, 0, 80, 200, 200] }],
+    ['business', 3320, { plumbing: [110, 25, 110, 220, 450], electrical: [90, 25, 160, 260, 450], hvac: [135, 10, 90, 215, 460], roofing: [45, 0, 335, 450, 450], construction: [45, 0, 335, 450, 450], landscaping: [90, 0, 180, 445, 450] }],
+  ])('gives new %s businesses the approved %i-credit split for every trade', async (planId, total, split) => {
     const order = ['receptionist', 'vision', 'receipt', 'invoice', 'inbox'];
-    const rows = (trade: string) => order.map(f => catalog.tradeFeatures.find(x => x.trade_id === trade && x.feature_id === f)!);
-    const units = (trade: string) => rows(trade).map(x => x.allocation_weight / catalog.rates.find(r => r.feature_id === x.feature_id)!.credits_per_unit);
-    expect(Object.fromEntries(catalog.trades.map(x => [x.id, units(x.id)]))).toEqual({
-      plumbing: [50, 10, 50, 100, 200], electrical: [40, 10, 75, 120, 200], hvac: [60, 5, 40, 95, 200],
-      roofing: [20, 0, 150, 200, 200], construction: [20, 0, 150, 200, 200], landscaping: [40, 0, 80, 200, 200] });
-    for (const x of catalog.trades) expect(rows(x.id).reduce((s, r) => s + r.allocation_weight, 0)).toBe(1480);
+    for (const [tradeId, units] of Object.entries(split)) {
+      const { cookie } = await register(t.env, `${planId} ${tradeId}`);
+      const id = await createWorkspace(t.env, cookie, { planId, tradeId, featureIds: planId === 'starter' ? order.slice(2) : order });
+      const d = await (await send(t.env, `/workspaces/${id}/dashboard`, { cookie })).json() as Dashboard;
+      const rows = order.map(f => d.features.find(x => x.id === f)!);
+      expect(rows.map(f => f.allocated / f.credits_per_unit), tradeId).toEqual(units);
+      expect([d.credits!.granted, rows.reduce((sum, f) => sum + f.allocated, 0)]).toEqual([total, total]);
+    }
   });
   it('enforces the approved feature matrix on the server', async () => {
     const all = ['inbox', 'invoice', 'receipt', 'receptionist', 'vision'];
@@ -71,11 +77,11 @@ describe('onboarding', () => {
     expect(d.features.find(f => f.id === 'vision')).toMatchObject({ entitled: 0, enabled: 0 });
   });
 
-  it.each([['free', 30], ['starter', 240], ['business', 3320]])('keeps %s credits in one shared pool until its split is approved', async (planId, granted) => {
-    const { cookie } = await register(t.env, planId);
-    const id = await createWorkspace(t.env, cookie, { planId });
+  it('keeps Free credits in one shared pool', async () => {
+    const { cookie } = await register(t.env, 'Free');
+    const id = await createWorkspace(t.env, cookie);
     const d = await (await send(t.env, `/workspaces/${id}/dashboard`, { cookie })).json() as Dashboard;
-    expect(d.credits!.granted).toBe(granted);
+    expect(d.credits!.granted).toBe(30);
     expect(d.features.every(f => f.allocated === 0)).toBe(true);
   });
 

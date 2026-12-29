@@ -74,12 +74,11 @@ workspaces.post('/', requireUser, async c => {
   // Enterprise credits are custom (NULL), so nothing is granted until they are agreed.
   if (plan.base_ai_credits) {
     const periodId = crypto.randomUUID();
-    // shortcut: only Essential has approved presets, other plans keep one shared pool; store presets per plan once more are approved
-    const preset = plan.id === 'essential' ? catalog.tradeFeatures.filter(t => t.trade_id === input.tradeId && input.featureIds.includes(t.feature_id)) : [];
+    const preset = await db.all<{ feature_id: string; credits: number }>(sql`SELECT feature_id, credits FROM plan_trade_allocations WHERE plan_id = ${plan.id} AND trade_id = ${input.tradeId}`);
     statements.push(
       sql`INSERT INTO ai_credit_periods(id, workspace_id, period_start, period_end, granted) VALUES (${periodId}, ${id}, ${from}, ${to}, ${plan.base_ai_credits})`,
       sql`INSERT INTO ai_credit_ledger(id, workspace_id, period_id, event_key, event_type, credit_amount) VALUES (${crypto.randomUUID()}, ${id}, ${periodId}, ${`grant:${periodId}`}, 'grant', ${plan.base_ai_credits})`,
-      ...preset.map(a => sql`INSERT INTO ai_allocations(id, workspace_id, period_id, feature_id, allocated) VALUES (${crypto.randomUUID()}, ${id}, ${periodId}, ${a.feature_id}, ${a.allocation_weight})`),
+      ...preset.filter(a => input.featureIds.includes(a.feature_id)).map(a => sql`INSERT INTO ai_allocations(id, workspace_id, period_id, feature_id, allocated) VALUES (${crypto.randomUUID()}, ${id}, ${periodId}, ${a.feature_id}, ${a.credits})`),
     );
   }
   try {
