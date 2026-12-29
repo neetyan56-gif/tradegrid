@@ -1,2 +1,2 @@
 # docs/architecture
-Reserved for a future mission.
+See [authentication](authentication.md).

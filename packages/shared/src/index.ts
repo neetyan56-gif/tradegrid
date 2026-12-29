@@ -51,8 +51,8 @@ export function recommendPlan(catalog: Pick<Catalog, 'plans' | 'planFeatures' | 
   const premium = catalog.features.filter(f => needs.featureIds.includes(f.id) && plans.some(p => !isEntitled(catalog.planFeatures, p.id, f.id)));
   if (premium.length) reasons.push(`Includes ${premium.map(f => f.name).join(' and ')}`);
   if (plan.base_ai_credits !== null && credits > 0) reasons.push(plan.base_ai_credits >= credits
-    ? `${plan.base_ai_credits} monthly AI credits cover your estimated ${credits}`
-    : `Your estimated ${credits} AI credits exceed the ${plan.base_ai_credits} included each month`);
+    ? `${plan.base_ai_credits.toLocaleString('en')} monthly AI credits cover your estimated ${credits.toLocaleString('en')}`
+    : `Your estimated ${credits.toLocaleString('en')} AI credits exceed the ${plan.base_ai_credits.toLocaleString('en')} included each month`);
   return { plan, estimatedCredits: credits, reasons };
 }
 
