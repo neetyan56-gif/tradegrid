@@ -4,7 +4,8 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
-    "dev": "wrangler dev --local --ip localhost --port 8787",
+    "dev": "wrangler dev --local --ip localhost --port 8787 --var AUTH_MODE:demo",
+    "dev:oidc": "wrangler dev --local --ip localhost --port 8787",
     "typecheck": "tsc --noEmit",
     "db:migrate": "wrangler d1 migrations apply DB --local",
     "db:check": "wrangler d1 execute DB --local --command \"SELECT id, name FROM trades ORDER BY name\"",

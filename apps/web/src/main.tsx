@@ -4,4 +4,5 @@ import { BrowserRouter } from 'react-router-dom';
 import '@fontsource-variable/inter';
 import './styles.css';
 import App from './App';
-createRoot(document.getElementById('root')!).render(<React.StrictMode><BrowserRouter><App /></BrowserRouter></React.StrictMode>);
+import { SessionProvider } from './session';
+createRoot(document.getElementById('root')!).render(<React.StrictMode><BrowserRouter><SessionProvider><App /></SessionProvider></BrowserRouter></React.StrictMode>);

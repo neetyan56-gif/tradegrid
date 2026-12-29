@@ -8,6 +8,7 @@
   },
   "scripts": {
     "dev": "pnpm --parallel --filter @tradegrid/web --filter @tradegrid/api dev",
+    "dev:oidc": "pnpm --parallel --filter @tradegrid/web --filter @tradegrid/api dev:oidc",
     "build": "pnpm --filter @tradegrid/web build",
     "typecheck": "pnpm -r typecheck",
     "db:migrate": "pnpm --filter @tradegrid/api db:migrate",

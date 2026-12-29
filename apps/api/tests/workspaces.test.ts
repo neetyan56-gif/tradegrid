@@ -1,0 +1,137 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import type { Catalog, Dashboard, SessionInfo } from '@tradegrid/shared';
+import { business, createWorkspace, register, send, setup } from './helpers';
+
+let t: Awaited<ReturnType<typeof setup>>;
+beforeAll(async () => { t = await setup(); }, 60_000);
+afterAll(() => t.close());
+const count = async (table: string) => (await t.env.DB.prepare(`SELECT COUNT(*) AS n FROM ${table}`).first<{ n: number }>())!.n;
+
+describe('approved catalog', () => {
+  it('keeps approved prices, seats, credits and AI rates', async () => {
+    const catalog = await (await send(t.env, '/catalog')).json() as Catalog;
+    expect(catalog.plans.map(p => [p.id, p.monthly_price_cents, p.seat_limit, p.base_ai_credits])).toEqual([
+      ['free', 0, 5, 30], ['starter', 1100, 5, 240], ['essential', 2800, 10, 1480], ['business', 5900, 15, 3320], ['enterprise', null, null, null]]);
+    expect(Object.fromEntries(catalog.rates.map(r => [r.feature_id, r.credits_per_unit]))).toEqual({ inbox: 1, invoice: 2, receipt: 4, receptionist: 14, vision: 18 });
+    expect(catalog.trades).toHaveLength(6);
+  });
+  it('holds the approved Essential preset for every trade, in units at approved rates', async () => {
+    const catalog = await (await send(t.env, '/catalog')).json() as Catalog;
+    const order = ['receptionist', 'vision', 'receipt', 'invoice', 'inbox'];
+    const rows = (trade: string) => order.map(f => catalog.tradeFeatures.find(x => x.trade_id === trade && x.feature_id === f)!);
+    const units = (trade: string) => rows(trade).map(x => x.allocation_weight / catalog.rates.find(r => r.feature_id === x.feature_id)!.credits_per_unit);
+    expect(Object.fromEntries(catalog.trades.map(x => [x.id, units(x.id)]))).toEqual({
+      plumbing: [50, 10, 50, 100, 200], electrical: [40, 10, 75, 120, 200], hvac: [60, 5, 40, 95, 200],
+      roofing: [20, 0, 150, 200, 200], construction: [20, 0, 150, 200, 200], landscaping: [40, 0, 80, 200, 200] });
+    for (const x of catalog.trades) expect(rows(x.id).reduce((s, r) => s + r.allocation_weight, 0)).toBe(1480);
+  });
+  it('enforces the approved feature matrix on the server', async () => {
+    const all = ['inbox', 'invoice', 'receipt', 'receptionist', 'vision'];
+    const matrix: Record<string, string[]> = { free: ['invoice', 'receipt'], starter: ['inbox', 'invoice', 'receipt'], essential: all, business: all, enterprise: all };
+    for (const [planId, included] of Object.entries(matrix)) {
+      const { cookie } = await register(t.env, planId);
+      for (const f of all.filter(x => !included.includes(x))) expect((await send(t.env, '/workspaces', { cookie, body: { ...business, planId, featureIds: [f] } })).status, `${f} on ${planId}`).toBe(422);
+      const id = await createWorkspace(t.env, cookie, { planId, featureIds: included });
+      const d = await (await send(t.env, `/workspaces/${id}/dashboard`, { cookie })).json() as Dashboard;
+      expect(d.features.filter(f => f.entitled && f.enabled).map(f => f.id).sort(), planId).toEqual([...included].sort());
+    }
+  });
+});
+
+describe('onboarding', () => {
+  it('requires a session', async () => { expect((await send(t.env, '/workspaces', { body: business })).status).toBe(401); });
+
+  it.each([
+    ['blank name', { name: '  ' }, 400], ['unknown trade', { tradeId: 'bakery' }, 400], ['unknown plan', { planId: 'gold' }, 400], ['unknown feature', { featureIds: ['x'] }, 400],
+    ['bad time zone', { timezone: 'Mars/Base' }, 400], ['zero team', { teamSize: 0 }, 400], ['fractional team', { teamSize: 1.5 }, 400], ['bad currency', { currency: 'EUR' }, 400],
+    ['too many seats for Free', { teamSize: 6 }, 422], ['AI inbox on Free', { featureIds: ['inbox'] }, 422], ['receptionist on Free', { featureIds: ['receptionist'] }, 422], ['vision on Starter', { planId: 'starter', featureIds: ['vision'] }, 422],
+  ])('rejects %s and saves nothing', async (_name, overrides, status) => {
+    const { cookie } = await register(t.env, 'Validator');
+    const before = await count('workspaces');
+    expect((await send(t.env, '/workspaces', { cookie, body: { ...business, ...overrides } })).status).toBe(status);
+    expect(await count('workspaces')).toBe(before);
+  });
+
+  it('persists the business and returns a personalized dashboard', async () => {
+    const { cookie } = await register(t.env, 'Owner');
+    const id = await createWorkspace(t.env, cookie, { tradeId: 'roofing', name: 'Sample Roofing', planId: 'essential', teamSize: 8, featureIds: ['inbox', 'invoice', 'vision'] });
+    const d = await (await send(t.env, `/workspaces/${id}/dashboard`, { cookie })).json() as Dashboard;
+    expect(d.workspace).toMatchObject({ name: 'Sample Roofing', trade_name: 'Roofing', service_area: 'Toronto', team_size: 8, currency: 'CAD' });
+    expect(d).toMatchObject({ role: 'owner', seatsUsed: 1, subscription: { plan_id: 'essential', status: 'demo', seat_limit: 10 }, credits: { granted: 1480, reserved: 0, spent: 0 } });
+    expect(d.features.filter(f => f.enabled).map(f => f.id)).toEqual(['inbox', 'invoice', 'vision']);
+    // Zero is roofing's approved default for Live Vision; the feature itself stays on.
+    expect(Object.fromEntries(d.features.map(f => [f.id, f.allocated]))).toEqual({ inbox: 200, invoice: 400, receipt: 0, receptionist: 0, vision: 0 });
+  });
+
+  it('switches off premium features if the plan is downgraded', async () => {
+    const { cookie } = await register(t.env, 'Downgrade');
+    const id = await createWorkspace(t.env, cookie, { planId: 'essential', featureIds: ['vision'] });
+    await t.env.DB.prepare("UPDATE subscriptions SET plan_id = 'free' WHERE workspace_id = ?").bind(id).run();
+    const d = await (await send(t.env, `/workspaces/${id}/dashboard`, { cookie })).json() as Dashboard;
+    expect(d.features.find(f => f.id === 'vision')).toMatchObject({ entitled: 0, enabled: 0 });
+  });
+
+  it.each([['free', 30], ['starter', 240], ['business', 3320]])('keeps %s credits in one shared pool until its split is approved', async (planId, granted) => {
+    const { cookie } = await register(t.env, planId);
+    const id = await createWorkspace(t.env, cookie, { planId });
+    const d = await (await send(t.env, `/workspaces/${id}/dashboard`, { cookie })).json() as Dashboard;
+    expect(d.credits!.granted).toBe(granted);
+    expect(d.features.every(f => f.allocated === 0)).toBe(true);
+  });
+
+  it('grants no credits on custom-priced Enterprise', async () => {
+    const { cookie } = await register(t.env, 'Enterprise');
+    const id = await createWorkspace(t.env, cookie, { planId: 'enterprise', teamSize: 40 });
+    expect((await (await send(t.env, `/workspaces/${id}/dashboard`, { cookie })).json() as Dashboard).credits).toBeNull();
+  });
+
+  it('creates one business when submitted twice at once', async () => {
+    const { cookie } = await register(t.env, 'Double click');
+    const before = await count('workspaces');
+    const res = await Promise.all([1, 2].map(() => send(t.env, '/workspaces', { cookie, body: business })));
+    expect(res.map(r => r.status).sort()).toEqual([201, 409]);
+    expect(await count('workspaces')).toBe(before + 1);
+  });
+});
+
+describe('workspace isolation and roles', () => {
+  it('hides other workspaces and keeps wages and revenue from non-owners', async () => {
+    const owner = await register(t.env, 'Owner A');
+    const outsider = await register(t.env, 'Owner B');
+    const staff = await register(t.env, 'Staff');
+    const id = await createWorkspace(t.env, owner.cookie);
+    const otherId = await createWorkspace(t.env, outsider.cookie, { name: 'Other Business' });
+    await t.env.DB.batch([
+      t.env.DB.prepare("INSERT INTO memberships(id, workspace_id, user_id, role) VALUES ('m1', ?, ?, 'employee')").bind(id, staff.id),
+      t.env.DB.prepare("INSERT INTO private_wages(id, workspace_id, membership_id, hourly_cents, currency, effective_from) VALUES ('w1', ?, 'm1', 3000, 'CAD', '2026-01-01')").bind(id),
+      t.env.DB.prepare("INSERT INTO customers(id, workspace_id, name) VALUES ('c1', ?, 'Sample Customer')").bind(id),
+      t.env.DB.prepare("INSERT INTO jobs(id, workspace_id, customer_id, title) VALUES ('j1', ?, 'c1', 'Sample job')").bind(id),
+      t.env.DB.prepare("INSERT INTO invoices(id, workspace_id, job_id, customer_id, number, currency, subtotal_cents, tax_cents, total_cents) VALUES ('i1', ?, 'j1', 'c1', '1', 'CAD', 5000, 0, 5000)").bind(id),
+      t.env.DB.prepare("INSERT INTO payments(id, workspace_id, invoice_id, amount_cents, currency, status) VALUES ('p1', ?, 'i1', 5000, 'CAD', 'succeeded')").bind(id),
+    ]);
+    const status = async (cookie: string | undefined, page: string) => (await send(t.env, `/workspaces/${id}/${page}`, { cookie })).status;
+
+    for (const page of ['dashboard', 'financials']) {
+      expect(await status(undefined, page)).toBe(401);
+      expect(await status(outsider.cookie, page)).toBe(404);
+      expect(await status(owner.cookie, page)).toBe(200);
+    }
+    const financials = async (who: string, workspace: string) => (await send(t.env, `/workspaces/${workspace}/financials`, { cookie: who })).json();
+    expect(await financials(owner.cookie, id)).toEqual({ revenue: [{ currency: 'CAD', cents: 5000 }], wages: [{ membership_id: 'm1', hourly_cents: 3000, currency: 'CAD' }] });
+    expect(await financials(outsider.cookie, otherId)).toEqual({ revenue: [], wages: [] });
+    const session = await (await send(t.env, '/auth/session', { cookie: outsider.cookie })).json() as SessionInfo;
+    expect(session.workspaces.map(w => w.id)).toEqual([otherId]);
+    // The database itself refuses records that cross workspaces.
+    await expect(t.env.DB.prepare("INSERT INTO private_wages(id, workspace_id, membership_id, hourly_cents, currency, effective_from) VALUES ('w2', ?, 'm1', 1, 'CAD', '2026-02-01')").bind(otherId).run()).rejects.toThrow(/FOREIGN KEY/);
+
+    const dashboard = await send(t.env, `/workspaces/${id}/dashboard`, staff);
+    expect(dashboard.status).toBe(200);
+    expect(await dashboard.text()).not.toMatch(/wage|revenue|profit|cost|hourly|price|5000|3000/i);
+    expect(await status(staff.cookie, 'financials')).toBe(403);
+
+    await t.env.DB.prepare("UPDATE memberships SET role = 'manager' WHERE id = 'm1'").run();
+    expect(await status(staff.cookie, 'financials')).toBe(403);
+    await t.env.DB.prepare("UPDATE memberships SET status = 'removed' WHERE id = 'm1'").run();
+    expect(await status(staff.cookie, 'dashboard')).toBe(404);
+  });
+});
