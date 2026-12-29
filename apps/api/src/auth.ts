@@ -13,11 +13,15 @@ const DEMO_ISSUER = 'tradegrid-demo';
 const SESSION_DAYS = 7;
 type C = Context<Env>;
 
-/** Demo sign-in needs a localhost request as well as the setting, so a mis-deployed config stays closed. */
+const isLocal = (url: string) => ['localhost', '127.0.0.1'].includes(new URL(url).hostname);
+/**
+ * Demo needs the setting, a localhost app and a localhost request, so a mis-deployed config stays closed.
+ * The managed provider needs all its values, the rate limiter, and HTTPS anywhere but localhost.
+ */
 export function authMode(c: C): AuthMode {
-  const { AUTH_MODE, OIDC_ISSUER, OIDC_CLIENT_ID, OIDC_CLIENT_SECRET } = c.env;
-  if (AUTH_MODE === 'oidc' && OIDC_ISSUER && OIDC_CLIENT_ID && OIDC_CLIENT_SECRET) return 'oidc';
-  if (AUTH_MODE === 'demo' && ['localhost', '127.0.0.1'].includes(new URL(c.req.url).hostname)) return 'demo';
+  const { APP_ORIGIN, AUTH_LIMITER, AUTH_MODE, OIDC_ISSUER, OIDC_CLIENT_ID, OIDC_CLIENT_SECRET } = c.env;
+  if (AUTH_MODE === 'oidc' && OIDC_ISSUER && OIDC_CLIENT_ID && OIDC_CLIENT_SECRET && AUTH_LIMITER && (secure(c) || isLocal(APP_ORIGIN))) return 'oidc';
+  if (AUTH_MODE === 'demo' && isLocal(APP_ORIGIN) && isLocal(c.req.url)) return 'demo';
   return 'unconfigured';
 }
 const issuerFor = (c: C) => ({ demo: DEMO_ISSUER, oidc: c.env.OIDC_ISSUER!, unconfigured: '' })[authMode(c)];
@@ -87,6 +91,13 @@ const loginError = (c: C, code: string) => c.redirect(`${c.env.APP_ORIGIN}/login
 
 const auth = new Hono<Env>();
 
+// Per-IP because nobody is signed in yet; loose enough for a crew behind one address. The provider limits password guessing.
+const limitSignIn = createMiddleware<Env>(async (c, next) => {
+  if (authMode(c) !== 'oidc') return loginError(c, 'unconfigured');
+  const { success } = await c.env.AUTH_LIMITER!.limit({ key: c.req.header('CF-Connecting-IP') ?? 'local' });
+  return success ? next() : loginError(c, 'rate_limited');
+});
+
 auth.get('/session', async c => {
   const user = await currentUser(c);
   const workspaces = user ? await drizzle(c.env.DB).all<SessionInfo['workspaces'][number]>(sql`
@@ -110,9 +121,9 @@ auth.post('/logout', async c => {
 });
 
 // Managed provider: OpenID Connect authorization code flow with PKCE.
-auth.get('/login', async c => {
-  if (authMode(c) !== 'oidc') return loginError(c, 'unconfigured');
-  const { authorization_endpoint } = await discover(c);
+auth.get('/login', limitSignIn, async c => {
+  const provider = await discover(c).catch(() => null);
+  if (!provider) return loginError(c, 'failed');
   const flow = { state: randomToken(), nonce: randomToken(), verifier: randomToken() };
   setCookie(c, cookieName(c, FLOW), JSON.stringify(flow), cookieOptions(c, 600));
   const params = new URLSearchParams({
@@ -120,14 +131,13 @@ auth.get('/login', async c => {
     state: flow.state, nonce: flow.nonce, code_challenge: await sha256(flow.verifier), code_challenge_method: 'S256',
   });
   if (c.req.query('signup')) params.set('screen_hint', 'signup'); // Auth0's hint; other providers ignore it
-  return c.redirect(`${authorization_endpoint}?${params}`);
+  return c.redirect(`${provider.authorization_endpoint}?${params}`);
 });
 
 const flowSchema = z.object({ state: z.string(), nonce: z.string(), verifier: z.string() });
 const claimsSchema = z.object({ sub: z.string().min(1), nonce: z.string(), azp: z.string().optional(), email: z.string().email(), email_verified: z.boolean(), name: z.string().optional() });
 
-auth.get('/callback', async c => {
-  if (authMode(c) !== 'oidc') return loginError(c, 'unconfigured');
+auth.get('/callback', limitSignIn, async c => {
   const stored = getCookie(c, cookieName(c, FLOW));
   deleteCookie(c, cookieName(c, FLOW), cookieOptions(c, 0));
   const code = c.req.query('code');

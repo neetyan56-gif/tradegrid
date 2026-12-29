@@ -17,4 +17,6 @@ Base path `/api/v1`. JSON in and out; errors are `{ "error": "message" }`. State
 | GET `/workspaces/:id/dashboard` | Active member | Business, plan, features, credits |
 | GET `/workspaces/:id/financials` | Owner | Revenue and private wages |
 
+Revenue, wages and profit are strictly owner-only. Any future route that returns them, or job costs that reveal profit, must use `requireOwner`.
+
 Status codes: 400 invalid input, 401 not signed in, 403 wrong role or origin, 404 not a member (or no such workspace), 409 already owns a business, 422 the plan does not allow the team size or a feature.

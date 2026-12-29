@@ -100,7 +100,7 @@ function TradeStep({ catalog, input, set }: StepProps) {
   const choose = (tradeId: string) => set({ tradeId, planId: '', featureIds: catalog.tradeFeatures.filter(t => t.trade_id === tradeId && t.default_visible && onEveryPlan(catalog, t.feature_id)).map(t => t.feature_id) });
   return <fieldset><legend className="sr-only">Industry</legend><div className="grid grid-cols-2 gap-3 sm:grid-cols-3">{catalog.trades.map(t => {
     const Icon = TRADE_ICONS[t.id];
-    return <label key={t.id} className="choice items-center p-5 text-center"><input type="radio" name="trade" required className="sr-only" checked={input.tradeId === t.id} onChange={() => choose(t.id)} />{Icon && <Icon className="text-emerald-700" aria-hidden />}<span className="font-semibold">{t.name}</span></label>;
+    return <label key={t.id} className="choice items-center p-5 text-center"><input type="radio" name="trade" required className="sr-only" checked={input.tradeId === t.id} onChange={() => choose(t.id)} />{Icon && <Icon className="text-emerald-brand" aria-hidden />}<span className="font-semibold">{t.name}</span></label>;
   })}</div></fieldset>;
 }
 
@@ -119,14 +119,14 @@ function FeatureStep({ catalog, input, set }: StepProps) {
     const reason = default_visible ? TRADE_REASONS[input.tradeId]?.[id] : undefined;
     const minimum = catalog.plans.find(p => isEntitled(catalog.planFeatures, p.id, id));
     return <label key={id} className="choice flex-row items-start gap-4 p-4">
-      <input type="checkbox" className="mt-1 size-5 shrink-0 accent-emerald-700" checked={input.featureIds.includes(id)} onChange={() => toggle(id)} />
+      <input type="checkbox" className="mt-1 size-5 shrink-0 accent-emerald-brand" checked={input.featureIds.includes(id)} onChange={() => toggle(id)} />
       <span className="min-w-0"><span className="flex flex-wrap items-center gap-2"><span className="font-semibold">{catalog.features.find(f => f.id === id)?.name}</span>
-        {!!default_visible && <span className="tag bg-emerald-100 text-emerald-900">Suggested for {trade?.name}</span>}
-        {!onEveryPlan(catalog, id) && <span className="tag bg-slate-200 text-slate-800">{minimum?.name} and above</span>}</span>
+        {!!default_visible && <span className="tag bg-emerald-brand/15">Suggested for {trade?.name}</span>}
+        {!onEveryPlan(catalog, id) && <span className="tag border border-slate-300 bg-white">{minimum?.name} and above</span>}</span>
         <span className="mt-1 block text-sm">{reason ?? FEATURE_TEXT[id]}</span>
         {rate && <span className="mt-1 block text-sm text-slate-600">{rate.credits_per_unit} {rate.credits_per_unit === 1 ? 'credit' : 'credits'} per {rate.unit}</span>}</span>
     </label>;
-  })}</div><p className="mt-4 text-sm text-slate-600">These AI tools are still being built. Your choices are saved and decide how monthly credits are shared.</p></fieldset>;
+  })}</div><p className="mt-4 text-sm text-slate-600">These AI tools are still being built. Your choices are saved for when they launch.</p></fieldset>;
 }
 
 function PlanStep({ catalog, input, selected, recommendation, set }: StepProps & { selected?: string; recommendation: ReturnType<typeof recommendPlan> }) {
@@ -138,10 +138,11 @@ function PlanStep({ catalog, input, selected, recommendation, set }: StepProps &
       const missing = input.featureIds.filter(id => !isEntitled(catalog.planFeatures, p.id, id)).map(id => catalog.features.find(f => f.id === id)?.name);
       return <label key={p.id} className="choice p-5">
         <input type="radio" name="plan" className="sr-only" disabled={!fits} checked={selected === p.id} onChange={() => set({ planId: p.id })} />
-        <span className="flex flex-wrap items-center gap-2"><span className="text-lg font-semibold">{p.name}</span>{recommendation?.plan.id === p.id && <span className="tag bg-emerald-100 text-emerald-900">Suggested</span>}</span>
+        <span className="flex flex-wrap items-center gap-2"><span className="text-lg font-semibold">{p.name}</span>{recommendation?.plan.id === p.id && <span className="tag bg-emerald-brand/15">Suggested</span>}</span>
         <span className="mt-1 text-2xl font-bold">{priceLabel(p.monthly_price_cents)}{p.monthly_price_cents !== null && <span className="text-sm font-normal text-slate-600"> / month</span>}</span>
         <span className="mt-2 text-sm">{p.seat_limit === null ? 'Custom number of users' : `Up to ${p.seat_limit} users`}</span>
         <span className="text-sm">{p.base_ai_credits === null ? 'Custom AI credits' : `${p.base_ai_credits.toLocaleString()} AI credits a month`}</span>
+        <span className="mt-2 text-sm">Includes {catalog.features.flatMap(f => isEntitled(catalog.planFeatures, p.id, f.id) ? [f.name] : f.id === 'inbox' ? ['Manual inbox'] : []).join(', ')}</span>
         {!fits ? <span className="mt-2 text-sm font-medium text-red-800">Too small for a team of {input.teamSize}</span> : missing.length > 0 && <span className="mt-2 text-sm font-medium text-amber-800">Doesn’t include {missing.join(' or ')}</span>}
       </label>;
     })}</div></fieldset>;

@@ -29,9 +29,22 @@ describe('demo sessions', () => {
     await t.env.DB.prepare('UPDATE users SET disabled_at = CURRENT_TIMESTAMP WHERE id = ?').bind(b.id).run();
     expect((await send(t.env, '/workspaces', { ...b, body: {} })).status).toBe(401);
   });
-  it('is unavailable away from localhost, even when AUTH_MODE is demo', async () => {
-    const init = { method: 'POST', headers: { Origin: ORIGIN, 'Content-Type': 'application/json' }, body: '{"displayName":"x"}' };
-    expect((await app.request('https://api.example.com/api/v1/auth/demo/register', init, t.env)).status).toBe(404);
+  it('cannot run in production, even when AUTH_MODE is demo', async () => {
+    const { cookie, id } = await register(t.env, 'Leaked demo');
+    const prod = 'https://app.example.com';
+    const cases = [
+      { host: prod, env: t.env }, // deployed with the local config
+      { host: prod, env: { ...t.env, APP_ORIGIN: prod } }, // deployed with only the origin fixed
+      { host: 'http://localhost', env: { ...t.env, APP_ORIGIN: prod } }, // forged Host header
+      { host: 'http://localhost', env: { ...t.env, AUTH_MODE: undefined } }, // the committed config
+    ];
+    for (const { host, env } of cases) {
+      const call = (path: string, body?: object) => app.request(`${host}/api/v1/auth${path}`, { method: body ? 'POST' : 'GET', headers: { Origin: env.APP_ORIGIN, Cookie: cookie, 'Content-Type': 'application/json' }, body: body && JSON.stringify(body) }, env);
+      expect((await call('/demo/accounts')).status).toBe(404);
+      expect((await call('/demo/register', { displayName: 'x' })).status).toBe(404);
+      expect((await call('/demo/login', { userId: id })).status).toBe(404);
+      expect(await (await call('/session')).json()).toMatchObject({ mode: 'unconfigured', user: null });
+    }
   });
   it('refuses cross-origin state changes', async () => {
     expect((await send(t.env, '/auth/demo/register', { body: { displayName: 'x' }, origin: 'https://evil.example' })).status).toBe(403);
@@ -40,7 +53,7 @@ describe('demo sessions', () => {
 
 describe('managed provider (OpenID Connect)', () => {
   const issuer = 'https://idp.example/';
-  const oidc = () => ({ ...t.env, AUTH_MODE: 'oidc', OIDC_ISSUER: issuer, OIDC_CLIENT_ID: 'client', OIDC_CLIENT_SECRET: 'test-only' });
+  const oidc = () => ({ ...t.env, AUTH_MODE: 'oidc', OIDC_ISSUER: issuer, OIDC_CLIENT_ID: 'client', OIDC_CLIENT_SECRET: 'test-only', AUTH_LIMITER: { limit: async () => ({ success: true }) } });
   afterEach(() => vi.unstubAllGlobals());
 
   async function signIn(claims: Record<string, unknown> = {}, tamper: { state?: string; foreignKey?: boolean } = {}) {
@@ -90,8 +103,24 @@ describe('managed provider (OpenID Connect)', () => {
     expect((await send(oidc(), '/auth/demo/accounts')).status).toBe(404);
   });
   it('fails closed when the provider is not configured', async () => {
-    const env = { ...oidc(), OIDC_CLIENT_SECRET: undefined };
-    expect(errorOf(await send(env, '/auth/login'))).toBe('unconfigured');
-    expect(await (await send(env, '/auth/session')).json()).toMatchObject({ mode: 'unconfigured' });
+    for (const missing of [{ OIDC_CLIENT_SECRET: undefined }, { AUTH_LIMITER: undefined }, { APP_ORIGIN: 'http://app.example.com' }]) {
+      const env = { ...oidc(), ...missing };
+      expect(new URL((await send(env, '/auth/login')).headers.get('location')!).searchParams.get('error')).toBe('unconfigured');
+      expect(await (await send(env, '/auth/session')).json()).toMatchObject({ mode: 'unconfigured' });
+    }
+  });
+  it('returns to the login page when the provider is unreachable', async () => {
+    vi.stubGlobal('fetch', async () => { throw new Error('offline'); });
+    expect(errorOf(await send(oidc(), '/auth/login'))).toBe('failed');
+  });
+  it('limits sign-in attempts per address using the configured limiter', async () => {
+    const env = { ...oidc(), AUTH_LIMITER: t.limiter };
+    const attempt = async (ip: string) => errorOf(await app.request('/api/v1/auth/callback', { headers: { 'CF-Connecting-IP': ip } }, env));
+    // 62 attempts: even if the 60-second window rolls over midway, one window sees more than 30.
+    const results: (string | null)[] = [];
+    for (let i = 0; i < 62; i++) results.push(await attempt('192.0.2.1'));
+    expect(results.slice(0, 30)).not.toContain('rate_limited');
+    expect(results).toContain('rate_limited');
+    expect(await attempt('192.0.2.2')).toBe('failed');
   });
 });

@@ -23,7 +23,7 @@ export interface Dashboard {
   role: Role;
   subscription: { plan_id: string; plan_name: string; status: string; seat_limit: number | null };
   seatsUsed: number;
-  features: { id: string; name: string; entitled: number; enabled: number; allocated: number }[];
+  features: { id: string; name: string; entitled: number; enabled: number; allocated: number; credits_per_unit: number; unit: AiRate['unit'] }[];
   credits: { granted: number; reserved: number; spent: number; period_end: string } | null;
 }
 export interface Financials { revenue: { currency: string; cents: number }[]; wages: { membership_id: string; hourly_cents: number; currency: string }[] }
@@ -54,14 +54,4 @@ export function recommendPlan(catalog: Pick<Catalog, 'plans' | 'planFeatures' | 
     ? `${plan.base_ai_credits.toLocaleString('en')} monthly AI credits cover your estimated ${credits.toLocaleString('en')}`
     : `Your estimated ${credits.toLocaleString('en')} AI credits exceed the ${plan.base_ai_credits.toLocaleString('en')} included each month`);
   return { plan, estimatedCredits: credits, reasons };
-}
-
-/** Split whole credits by weight; largest remainders get the leftovers, so the parts always sum to the total. */
-export function allocateCredits(total: number, weights: { feature_id: string; allocation_weight: number }[]) {
-  const sum = weights.reduce((s, w) => s + w.allocation_weight, 0);
-  if (sum === 0) return [];
-  const parts = weights.map(w => ({ feature_id: w.feature_id, allocated: Math.floor(total * w.allocation_weight / sum), rest: total * w.allocation_weight % sum }));
-  const left = total - parts.reduce((s, p) => s + p.allocated, 0);
-  [...parts].sort((a, b) => b.rest - a.rest).slice(0, left).forEach(p => { p.allocated++; });
-  return parts.map(({ feature_id, allocated }) => ({ feature_id, allocated }));
 }

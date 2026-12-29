@@ -23,8 +23,8 @@ function Home() {
 function Placeholder({ name, text = 'This module is planned for a later mission.' }: { name: string; text?: string }) { return <><h1 className="text-3xl font-bold">{name}</h1><p className="mt-3 text-slate-600">{text}</p></>; }
 function Shell() {
   const { session } = useSession();
-  return <div className="min-h-screen md:flex"><aside className="bg-midnight p-5 text-white md:min-h-screen md:w-60 md:shrink-0"><Link to="/" className="flex items-center gap-2 text-xl font-bold"><Grid2X2 className="text-emerald-400" />TradeGrid</Link><p className="mt-1 text-xs text-slate-300">Manage. Connect. Grow.</p>
-    <nav aria-label="Main navigation" className="mt-8 flex flex-wrap gap-2 md:flex-col">{navigation.map(({ to, label, icon: Icon }) => <NavLink key={to} to={to} end={to === '/app'} className={({ isActive }) => `flex items-center gap-3 rounded-lg px-3 py-2 text-sm ${isActive ? 'bg-emerald-700 text-white' : 'text-slate-200 hover:bg-white/10'}`}><Icon size={18} />{label}</NavLink>)}</nav>
+  return <div className="min-h-screen md:flex"><aside className="bg-midnight p-5 text-white md:min-h-screen md:w-60 md:shrink-0"><Link to="/" className="flex items-center gap-2 text-xl font-bold"><Grid2X2 className="text-emerald-brand" />TradeGrid</Link><p className="mt-1 text-xs text-slate-300">Manage. Connect. Grow.</p>
+    <nav aria-label="Main navigation" className="mt-8 flex flex-wrap gap-2 md:flex-col">{navigation.map(({ to, label, icon: Icon }) => <NavLink key={to} to={to} end={to === '/app'} className={({ isActive }) => `flex items-center gap-3 rounded-lg px-3 py-2 text-sm ${isActive ? 'bg-white/10 font-semibold text-white shadow-[inset_4px_0_0_var(--color-emerald-brand)]' : 'text-slate-200 hover:bg-white/10'}`}><Icon size={18} />{label}</NavLink>)}</nav>
     {session?.user && <div className="mt-8 text-sm"><p className="break-words text-slate-300">{session.user.displayName}</p><button className="mt-1 underline" onClick={() => void signOut()}>Log out</button></div>}
     <p className="mt-8 text-xs text-slate-300">v0.1.0 · Local prototype</p></aside>
     <main className="min-w-0 flex-1 p-5 md:p-9"><Outlet /></main></div>;

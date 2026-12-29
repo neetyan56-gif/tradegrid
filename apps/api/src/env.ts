@@ -4,6 +4,7 @@ export type Env = {
     DB: D1Database;
     APP_ORIGIN: string;
     AUTH_MODE?: string;
+    AUTH_LIMITER?: RateLimit;
     OIDC_ISSUER?: string;
     OIDC_CLIENT_ID?: string;
     OIDC_CLIENT_SECRET?: string;

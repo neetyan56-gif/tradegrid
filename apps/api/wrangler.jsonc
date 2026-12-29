@@ -4,11 +4,17 @@
   "compatibility_date": "2026-01-01",
   "workers_dev": false,
   "preview_urls": false,
-  // Demo sign-in also requires a localhost request, so it stays off if this file is ever deployed.
+  // AUTH_MODE is deliberately absent: only the local "dev" script turns on demo sign-in.
   "vars": {
-    "APP_ORIGIN": "http://localhost:5173",
-    "AUTH_MODE": "demo"
+    "APP_ORIGIN": "http://localhost:5173"
   },
+  "ratelimits": [
+    {
+      "name": "AUTH_LIMITER",
+      "namespace_id": "3021",
+      "simple": { "limit": 30, "period": 60 }
+    }
+  ],
   "d1_databases": [
     {
       "binding": "DB",

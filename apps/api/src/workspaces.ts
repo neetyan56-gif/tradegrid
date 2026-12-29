@@ -3,7 +3,7 @@ import { createMiddleware } from 'hono/factory';
 import { drizzle } from 'drizzle-orm/d1';
 import { sql } from 'drizzle-orm';
 import { z } from 'zod';
-import { allocateCredits, fitsTeam, isEntitled, type Dashboard, type Financials, type Role } from '@tradegrid/shared';
+import { fitsTeam, isEntitled, type Dashboard, type Financials, type Role } from '@tradegrid/shared';
 import type { Env } from './env';
 import { requireUser } from './auth';
 import { batch } from './batch';
@@ -33,7 +33,7 @@ const requireMember = createMiddleware<Env>(async (c, next) => {
   c.header('Cache-Control', 'no-store');
   await next();
 });
-/** Wages and revenue are owner-only: employees are barred by policy, managers until the founder decides. */
+/** Founder decision: revenue, wages and profit are strictly owner-only. Any route returning them must use this. */
 const requireOwner = createMiddleware<Env>(async (c, next) => (c.var.member.role === 'owner' ? next() : c.json({ error: 'Owner access required' }, 403)));
 
 const workspaces = new Hono<Env>();
@@ -74,11 +74,12 @@ workspaces.post('/', requireUser, async c => {
   // Enterprise credits are custom (NULL), so nothing is granted until they are agreed.
   if (plan.base_ai_credits) {
     const periodId = crypto.randomUUID();
-    const weights = catalog.tradeFeatures.filter(t => t.trade_id === input.tradeId && input.featureIds.includes(t.feature_id));
+    // shortcut: only Essential has approved presets, other plans keep one shared pool; store presets per plan once more are approved
+    const preset = plan.id === 'essential' ? catalog.tradeFeatures.filter(t => t.trade_id === input.tradeId && input.featureIds.includes(t.feature_id)) : [];
     statements.push(
       sql`INSERT INTO ai_credit_periods(id, workspace_id, period_start, period_end, granted) VALUES (${periodId}, ${id}, ${from}, ${to}, ${plan.base_ai_credits})`,
       sql`INSERT INTO ai_credit_ledger(id, workspace_id, period_id, event_key, event_type, credit_amount) VALUES (${crypto.randomUUID()}, ${id}, ${periodId}, ${`grant:${periodId}`}, 'grant', ${plan.base_ai_credits})`,
-      ...allocateCredits(plan.base_ai_credits, weights).map(a => sql`INSERT INTO ai_allocations(id, workspace_id, period_id, feature_id, allocated) VALUES (${crypto.randomUUID()}, ${id}, ${periodId}, ${a.feature_id}, ${a.allocated})`),
+      ...preset.map(a => sql`INSERT INTO ai_allocations(id, workspace_id, period_id, feature_id, allocated) VALUES (${crypto.randomUUID()}, ${id}, ${periodId}, ${a.feature_id}, ${a.allocation_weight})`),
     );
   }
   try {
@@ -103,12 +104,13 @@ workspaces.get('/:workspaceId/dashboard', requireUser, requireMember, async c =>
     db.get<{ n: number }>(sql`SELECT COUNT(*) AS n FROM memberships WHERE workspace_id = ${workspaceId} AND status = 'active'`),
     // enabled requires the plan too, so a later downgrade switches a feature off by itself
     db.all<Dashboard['features'][number]>(sql`SELECT f.id, f.name, COALESCE(pf.enabled, 0) AS entitled,
-        (COALESCE(wf.enabled, 0) AND COALESCE(pf.enabled, 0)) AS enabled, COALESCE(a.allocated, 0) AS allocated
+        (COALESCE(wf.enabled, 0) AND COALESCE(pf.enabled, 0)) AS enabled, COALESCE(a.allocated, 0) AS allocated, r.credits_per_unit, r.unit
       FROM features f JOIN subscriptions s ON s.workspace_id = ${workspaceId}
       LEFT JOIN plan_features pf ON pf.plan_id = s.plan_id AND pf.feature_id = f.id
       LEFT JOIN workspace_features wf ON wf.workspace_id = s.workspace_id AND wf.feature_id = f.id
       LEFT JOIN ai_credit_periods cp ON cp.workspace_id = s.workspace_id AND cp.period_start <= ${now} AND cp.period_end > ${now}
       LEFT JOIN ai_allocations a ON a.workspace_id = s.workspace_id AND a.period_id = cp.id AND a.feature_id = f.id
+      JOIN ai_rates r ON r.feature_id = f.id AND r.effective_from = (SELECT MAX(effective_from) FROM ai_rates WHERE feature_id = f.id AND effective_from <= date('now'))
       ORDER BY f.rowid`),
     db.get<Dashboard['credits'] | undefined>(sql`SELECT granted, reserved, spent, period_end FROM ai_credit_periods WHERE workspace_id = ${workspaceId} AND period_start <= ${now} AND period_end > ${now}`),
   ]);

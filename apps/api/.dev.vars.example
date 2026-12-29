@@ -1,5 +1,5 @@
-# Demo sign-in needs no secrets. To test a managed provider locally, copy this file to
-# .dev.vars (ignored by Git) and fill it in. Never commit or share the client secret.
+# Demo sign-in (pnpm dev) needs no secrets. To test a managed provider locally, copy this file to
+# .dev.vars (ignored by Git), fill it in and run pnpm dev:oidc. Never commit or share the client secret.
 # Allowed callback URL: http://localhost:5173/api/v1/auth/callback
 # Allowed logout URL:   http://localhost:5173/login
 # AUTH_MODE=oidc

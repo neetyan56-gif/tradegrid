@@ -9,6 +9,7 @@ const ERRORS: Record<string, string> = {
   unverified: 'Verify your email address with the sign-in provider, then try again.',
   disabled: 'This account is disabled.',
   email_in_use: 'That email already belongs to a TradeGrid account. Sign in the way you did originally.',
+  rate_limited: 'Too many sign-in attempts. Wait a minute, then try again.',
   unconfigured: 'Sign-in is not set up yet.',
 };
 
@@ -51,7 +52,7 @@ export default function AuthPage({ register = false }: { register?: boolean }) {
           </form>
         : <section className="mt-6"><h2 className="label">Choose a demo account</h2>
             {accounts.length === 0 ? <p className="mt-2 text-sm text-slate-600">No demo accounts yet. Create one to begin.</p>
-              : <ul className="mt-2 space-y-2">{accounts.map(a => <li key={a.id}><button className="card w-full p-3 text-left font-medium hover:border-emerald-700" disabled={busy} onClick={() => void demoSignIn('/auth/demo/login', { userId: a.id })}>{a.display_name}</button></li>)}</ul>}
+              : <ul className="mt-2 space-y-2">{accounts.map(a => <li key={a.id}><button className="card w-full p-3 text-left font-medium hover:border-emerald-brand" disabled={busy} onClick={() => void demoSignIn('/auth/demo/login', { userId: a.id })}>{a.display_name}</button></li>)}</ul>}
           </section>}
     </>}
     <p className="mt-8 text-sm">{register ? <>Already have an account? <Link className="link" to="/login">Log in</Link></> : <>New to TradeGrid? <Link className="link" to="/register">Create an account</Link></>}</p>
