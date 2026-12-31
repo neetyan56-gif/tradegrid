@@ -1,0 +1,110 @@
+import { Hono } from 'hono';
+import { createMiddleware } from 'hono/factory';
+import { drizzle } from 'drizzle-orm/d1';
+import { sql } from 'drizzle-orm';
+import { addDays, toInstant, type JobPriority } from '@tradegrid/shared';
+import type { Env } from './env';
+import { batch } from './batch';
+import { audit, fail, requireOwner } from './member';
+import { localToday } from './queries';
+
+/** Listed by address so that production, or any site added later, never has it by accident. */
+const ALLOWED = /^https:\/\/tradegrid-staging\.pages\.dev$|^http:\/\/localhost(:\d+)?$/;
+export const sampleDataAllowed = (origin: string) => ALLOWED.test(origin);
+const requireStaging = createMiddleware<Env>(async (c, next) => (sampleDataAllowed(c.env.APP_ORIGIN) ? next() : c.json({ error: 'Not found' }, 404)));
+
+// Five open jobs, then five finished ones.
+const TITLES: Record<string, string[]> = {
+  plumbing: ['Kitchen faucet replacement', 'Bathroom plumbing repair', 'Water heater inspection', 'Scheduled maintenance', 'Drain inspection', 'Toilet replacement', 'Sump pump installation', 'Leak repair', 'Dishwasher hookup', 'Shut-off valve replacement'],
+  electrical: ['Kitchen outlet replacement', 'Bathroom fan wiring', 'Panel inspection', 'Scheduled maintenance', 'Outdoor lighting check', 'Ceiling fan installation', 'EV charger installation', 'Breaker replacement', 'Smoke alarm wiring', 'Switch replacement'],
+  hvac: ['Thermostat replacement', 'Furnace repair', 'Heat pump inspection', 'Scheduled maintenance', 'Duct inspection', 'Air filter service', 'Air conditioner installation', 'Blower motor repair', 'Humidifier hookup', 'Furnace tune-up'],
+  roofing: ['Skylight reseal', 'Shingle repair', 'Roof inspection', 'Scheduled maintenance', 'Gutter inspection', 'Flashing replacement', 'Garage roof replacement', 'Leak repair', 'Vent installation', 'Downspout replacement'],
+  construction: ['Kitchen cabinet installation', 'Bathroom drywall repair', 'Deck inspection', 'Scheduled maintenance', 'Foundation inspection', 'Interior door replacement', 'Basement framing', 'Stair repair', 'Window trim', 'Fence repair'],
+  landscaping: ['Garden bed refresh', 'Lawn repair', 'Tree inspection', 'Scheduled maintenance', 'Drainage inspection', 'Hedge trimming', 'Patio installation', 'Sod replacement', 'Mulching', 'Irrigation repair'],
+};
+// Invented people. The 555-01xx phone numbers and example.com are reserved for fiction; the streets do not exist.
+const CUSTOMERS = [
+  ['Bob Sample', 'Bob’s House', '12 Sample Lane', 43.773, -79.257], ['Maya Maple', 'Maple Residence', '48 Example Crescent', 43.758, -79.232], ['Cedric Cedar', 'Cedar Property', '7 Placeholder Court', 43.79, -79.215],
+  ['Olive Oakes', 'Oakview Office', '200 Fictional Drive', 43.745, -79.276], ['Nora North', 'Northside Residence', '31 Imaginary Road', 43.806, -79.243],
+] as const;
+/** day counts from today. Money is in cents. paid: how much of the invoice was received, and on which day. */
+type SampleJob = { status: string; hold?: string; priority?: JobPriority; day: number | null; time?: string; hours: number; actual?: number; materials: [string, number, number][]; mileage?: number; invoice?: { total: number; day: number; paid?: number; paidDay?: number } };
+const JOBS: SampleJob[] = [
+  { status: 'in_progress', priority: 'high', day: 0, time: '09:00', hours: 2, actual: 1, materials: [['Main part', 1, 18900], ['Fittings', 2, 1450]] },
+  { status: 'scheduled', day: 0, time: '14:00', hours: 3, materials: [['Repair kit', 1, 4200]] },
+  { status: 'scheduled', day: 1, time: '10:30', hours: 1.5, materials: [] },
+  { status: 'scheduled', priority: 'low', day: 3, time: '08:30', hours: 4, materials: [['Service supplies', 3, 1200]] },
+  { status: 'scheduled', hold: 'new_request', priority: 'urgent', day: null, hours: 1, materials: [] },
+  { status: 'completed', day: -26, time: '09:00', hours: 3, actual: 3.5, materials: [['Main part', 1, 21000]], mileage: 1800, invoice: { total: 68000, day: -25, paid: 68000, paidDay: -22 } },
+  { status: 'completed', day: -18, time: '08:00', hours: 8, actual: 9, materials: [['Main part', 1, 46500], ['Fittings', 6, 1450]], mileage: 2400, invoice: { total: 184000, day: -17, paid: 184000, paidDay: -14 } },
+  { status: 'completed', day: -11, time: '13:00', hours: 2, actual: 2, materials: [['Repair kit', 1, 4200]], invoice: { total: 42500, day: -10, paid: 42500, paidDay: -8 } },
+  { status: 'completed', day: -5, time: '11:00', hours: 4, actual: 4.5, materials: [['Main part', 1, 15800], ['Sealant', 2, 950]], mileage: 1500, invoice: { total: 96000, day: -4, paid: 40000, paidDay: -3 } },
+  { status: 'completed', day: -2, time: '15:00', hours: 1.5, actual: 1.5, materials: [['Fittings', 4, 1450]], invoice: { total: 38500, day: -1 } },
+];
+
+const sample = new Hono<Env>();
+sample.use('*', requireStaging, requireOwner);
+
+sample.get('/', async c => c.json(await drizzle(c.env.DB).get(sql`SELECT COUNT(*) AS jobs FROM jobs WHERE workspace_id = ${c.var.member.workspaceId} AND substr(id, 1, 7) = 'sample-'`)));
+
+/** Every sample id is fixed for its business, so adding twice adds nothing and existing records are never overwritten. */
+sample.post('/', async c => {
+  const { workspaceId, id: me } = c.var.member;
+  const db = drizzle(c.env.DB);
+  const { trade_id, timezone, currency, last } = await db.get<{ trade_id: string; timezone: string; currency: string; last: number }>(sql`SELECT trade_id, timezone, currency, (SELECT COALESCE(MAX(number), 0) FROM jobs WHERE workspace_id = w.id) AS last FROM workspaces w WHERE id = ${workspaceId}`);
+  const titles = TITLES[trade_id] ?? fail(422, 'There is no sample data for this industry yet');
+  const today = localToday(timezone);
+  const at = (day: number, time = '12:00') => toInstant(addDays(today, day), time, timezone);
+  const key = (kind: string, n: number | string) => `sample-${workspaceId}-${kind}-${n}`;
+  const user = c.var.user.id;
+  // One statement per table, whatever the number of rows, to stay well inside the free plan's limit per request.
+  const insert = (table: string, columns: string[], rows: unknown[][]) => sql`INSERT OR IGNORE INTO ${sql.raw(`${table}(${columns.join(', ')}) SELECT ${columns.map((_, i) => `json_extract(value, '$[${i}]')`).join(', ')}`)} FROM json_each(${JSON.stringify(rows)}) ORDER BY key`;
+  const customerOf = (i: number) => key('customer', i % 5 + 1);
+  const created = (j: SampleJob) => at(Math.min((j.day ?? 0) - 3, -1), '10:00');
+  await batch(c.env.DB, [
+    insert('customers', ['id', 'workspace_id', 'name', 'company_name', 'email', 'phone', 'notes', 'primary_address_id'], CUSTOMERS.map(([name, company], i) => [key('customer', i + 1), workspaceId, name, company, `${name.split(' ')[0]!.toLowerCase()}@example.com`, `416-555-010${i + 1}`, 'Fictional customer for demonstrations.', key('address', i + 1)])),
+    insert('customer_addresses', ['id', 'workspace_id', 'customer_id', 'address_line', 'city', 'region', 'country', 'latitude', 'longitude'], CUSTOMERS.map(([, , line, lat, lon], i) => [key('address', i + 1), workspaceId, key('customer', i + 1), line, 'Sampleton', 'ON', 'CA', lat, lon])),
+    insert('jobs', ['id', 'workspace_id', 'number', 'customer_id', 'address_id', 'title', 'description', 'category', 'priority', 'status', 'hold_state', 'scheduled_start', 'scheduled_end', 'estimated_labor_minutes', 'total_labor_minutes', 'completed_at', 'created_at'], JOBS.map((j, i) => {
+      const start = j.day === null ? null : at(j.day, j.time);
+      const end = start && new Date(Date.parse(start) + j.hours * 3_600_000).toISOString();
+      return [key('job', i + 1), workspaceId, last + i + 1, customerOf(i), key('address', i % 5 + 1), `${CUSTOMERS[i % 5]![1]} — ${titles[i]}`, 'Fictional job for demonstrations.', titles[i]!.includes('nspection') ? 'Inspection' : titles[i]!.includes('maintenance') ? 'Maintenance' : 'Service call', j.priority ?? 'normal', j.status, j.hold ?? null, start, end, j.hours * 60, (j.actual ?? 0) * 60, j.status === 'completed' ? end : null, created(j)];
+    })),
+    insert('job_assignments', ['id', 'workspace_id', 'job_id', 'membership_id'], JOBS.flatMap((j, i) => (j.hold ? [] : [[key('assignment', i + 1), workspaceId, key('job', i + 1), me]]))),
+    insert('job_status_events', ['id', 'workspace_id', 'job_id', 'actor_user_id', 'status', 'created_at'], JOBS.map((j, i) => [key('event', i + 1), workspaceId, key('job', i + 1), user, j.hold ?? j.status, j.status === 'completed' ? at(j.day!, '17:00') : created(j)])),
+    insert('job_notes', ['id', 'workspace_id', 'job_id', 'author_user_id', 'body', 'created_at'], [[key('note', 1), workspaceId, key('job', 1), user, 'Customer asked us to use the side door.', created(JOBS[0]!)]]),
+    insert('job_costs', ['id', 'workspace_id', 'job_id', 'category', 'amount_cents', 'currency', 'description', 'quantity_milli', 'unit_cents', 'created_at'], JOBS.flatMap((j, i) => {
+      const when = at(Math.min(j.day ?? 0, 0), '08:00');
+      return [...j.materials.map(([name, quantity, unit], m) => [key('cost', `${i + 1}-${m + 1}`), workspaceId, key('job', i + 1), 'material', quantity * unit, currency, name, quantity * 1000, unit, when]),
+        ...(j.mileage ? [[key('cost', `${i + 1}-mileage`), workspaceId, key('job', i + 1), 'mileage', j.mileage, currency, 'Travel to site', null, null, when]] : [])];
+    })),
+    insert('invoices', ['id', 'workspace_id', 'job_id', 'customer_id', 'number', 'status', 'currency', 'subtotal_cents', 'tax_cents', 'total_cents', 'created_at'], JOBS.flatMap(({ invoice: v }, i) => (v ? [[key('invoice', i + 1), workspaceId, key('job', i + 1), customerOf(i), `SAMPLE-${i + 1}`, !v.paid ? 'issued' : v.paid < v.total ? 'partially_paid' : 'paid', currency, v.total, 0, v.total, at(v.day)]] : []))),
+    insert('payments', ['id', 'workspace_id', 'invoice_id', 'provider_reference', 'amount_cents', 'currency', 'status', 'created_at'], JOBS.flatMap(({ invoice: v }, i) => (v?.paid ? [[key('payment', i + 1), workspaceId, key('invoice', i + 1), key('payment', i + 1), v.paid, currency, 'succeeded', at(v.paidDay!)]] : []))),
+    audit(c, 'sample.added', 'workspace', workspaceId),
+  ]);
+  return c.json({ jobs: JOBS.length }, 201);
+});
+
+/** Removes only generated records. A sample job or customer that someone attached their own records to stays, and is counted. */
+sample.delete('/', async c => {
+  const { workspaceId } = c.var.member;
+  const db = drizzle(c.env.DB);
+  const mine = sql`workspace_id = ${workspaceId} AND substr(id, 1, 7) = 'sample-'`;
+  const added = (table: string) => sql.raw(`EXISTS (SELECT 1 FROM ${table} x WHERE x.workspace_id = jobs.workspace_id AND x.job_id = jobs.id AND substr(x.id, 1, 7) <> 'sample-')`);
+  const removable = sql`SELECT id FROM jobs WHERE ${mine} AND NOT (${sql.join(['job_notes', 'job_costs', 'job_files', 'receipts', 'quotes', 'invoices'].map(added), sql` OR `)})`;
+  const removeFrom = (table: string) => sql`DELETE FROM ${sql.raw(table)} WHERE workspace_id = ${workspaceId} AND job_id IN (${removable})`;
+  const unusedCustomer = sql`SELECT id FROM customers c WHERE c.workspace_id = ${workspaceId} AND substr(c.id, 1, 7) = 'sample-' AND NOT EXISTS (SELECT 1 FROM jobs j WHERE j.workspace_id = c.workspace_id AND j.customer_id = c.id)`;
+  await batch(c.env.DB, [
+    sql`DELETE FROM payments WHERE ${mine}`,
+    sql`DELETE FROM invoices WHERE ${mine}`,
+    sql`DELETE FROM job_costs WHERE ${mine}`,
+    sql`DELETE FROM job_notes WHERE ${mine}`,
+    removeFrom('job_status_events'),
+    removeFrom('job_assignments'),
+    sql`DELETE FROM jobs WHERE workspace_id = ${workspaceId} AND id IN (${removable})`,
+    sql`DELETE FROM customer_addresses WHERE workspace_id = ${workspaceId} AND customer_id IN (${unusedCustomer})`,
+    sql`DELETE FROM customers WHERE workspace_id = ${workspaceId} AND id IN (${unusedCustomer})`,
+    audit(c, 'sample.removed', 'workspace', workspaceId),
+  ]);
+  return c.json(await db.get(sql`SELECT (SELECT COUNT(*) FROM jobs WHERE ${mine}) AS keptJobs, (SELECT COUNT(*) FROM customers WHERE ${mine}) AS keptCustomers`));
+});
+export default sample;

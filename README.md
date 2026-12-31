@@ -1,4 +1,4 @@
-# TradeGrid | Mission 03.02
+# TradeGrid | Mission 03.03
 Manage. Connect. Grow.
 
 Local-only foundation, no account or AI key required. Use Node 24 LTS and pnpm 10.
@@ -16,4 +16,4 @@ Open http://localhost:5173/app. API: http://localhost:8787/api/v1/health and /ap
 
 Sign-in runs in a localhost-only demo mode: choose **Create an account**, enter a made-up name and follow the steps. To use a managed provider instead, see [authentication](docs/architecture/authentication.md).
 
-Staging and production have their own settings; see [staging deployment](docs/deployment/staging.md). No real customers, payments, receptionist or Live Vision yet. Migration 0001 is unchanged and 0002 stays reserved for the planned security/privacy work. See [Mission 03.02](docs/missions/03.02.md) and the [API reference](docs/api/README.md).
+Staging and production have their own settings; see [staging deployment](docs/deployment/staging.md). No real customers, payments, receptionist or Live Vision yet. Migration 0001 is unchanged and 0002 is unused; the planned security/privacy migration takes the next free number. See [Mission 03.03](docs/missions/03.03.md) and the [API reference](docs/api/README.md).

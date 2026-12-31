@@ -1,12 +1,13 @@
-import { createContext, use, useCallback, useEffect, useState, type ReactNode } from 'react';
+import { createContext, use, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Navigate, Outlet } from 'react-router-dom';
 import type { SessionInfo } from '@tradegrid/shared';
 
-export async function api<T>(path: string, body?: unknown): Promise<T> {
-  const res = await fetch(`/api/v1${path}`, body === undefined ? undefined : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+export type ApiError = Error & { status?: number; field?: string };
+export async function api<T>(path: string, body?: unknown, method = body === undefined ? 'GET' : 'POST'): Promise<T> {
+  const res = await fetch(`/api/v1${path}`, body === undefined ? { method } : { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
     .catch(() => { throw new Error('Could not reach TradeGrid. Check your connection, then try again.'); });
-  const data = await res.json().catch(() => null) as { error?: string } | null;
-  if (!res.ok) throw Object.assign(new Error(data?.error ?? (res.status === 401 ? 'The site password is needed again. Reload this page to enter it.' : 'TradeGrid is unavailable. Wait a moment, then try again.')), { status: res.status });
+  const data = await res.json().catch(() => null) as { error?: string; field?: string } | null;
+  if (!res.ok) throw Object.assign(new Error(data?.error ?? (res.status === 401 ? 'The site password is needed again. Reload this page to enter it.' : 'TradeGrid is unavailable. Wait a moment, then try again.')), { status: res.status, field: data?.field });
   return data as T;
 }
 
@@ -29,6 +30,40 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     return () => window.removeEventListener('pageshow', restored);
   }, [refresh]);
   return <SessionContext value={{ session, error, refresh }}>{children}</SessionContext>;
+}
+
+/** Loads a path and reloads it on request. Old data stays while the next answer is on its way. */
+export function useApi<T>(path: string) {
+  const { refresh } = useSession();
+  const [state, setState] = useState<{ data?: T; error?: ApiError; loaded?: string }>({});
+  const [turn, setTurn] = useState(0);
+  useEffect(() => {
+    let active = true;
+    api<T>(path).then(data => { if (active) setState({ data, loaded: path }); }, (error: ApiError) => {
+      if (!active) return;
+      // 401 means the session ended: refreshing it sends the person to login instead of leaving a dead page.
+      if (error.status === 401) void refresh();
+      setState({ error, loaded: path });
+    });
+    return () => { active = false; };
+  }, [path, turn, refresh]);
+  return { ...state, loading: state.loaded !== path, reload: useCallback(() => setTurn(n => n + 1), []) };
+}
+/** Runs one save at a time and keeps its error next to the form. */
+export function useAction() {
+  const { refresh } = useSession();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<ApiError | null>(null);
+  const running = useRef(false); // state is too late to stop the second half of a double click
+  async function run(work: () => Promise<unknown>) {
+    if (running.current) return;
+    running.current = true;
+    setBusy(true); setError(null);
+    try { await work(); }
+    catch (e) { if ((e as ApiError).status === 401) await refresh(); setError(e as ApiError); }
+    finally { running.current = false; setBusy(false); }
+  }
+  return { busy, error, run };
 }
 
 export function SignOutButton({ className }: { className: string }) {

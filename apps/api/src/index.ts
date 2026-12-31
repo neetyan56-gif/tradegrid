@@ -1,5 +1,6 @@
 import { Hono } from 'hono';
 import { secureHeaders } from 'hono/secure-headers';
+import { HTTPException } from 'hono/http-exception';
 import { drizzle } from 'drizzle-orm/d1';
 import type { Env } from './env';
 import auth, { requireSameOrigin } from './auth';
@@ -14,5 +15,5 @@ app.get('/api/v1/catalog', async c => c.json(await loadCatalog(drizzle(c.env.DB)
 app.route('/api/v1/auth', auth);
 app.route('/api/v1/workspaces', workspaces);
 app.notFound(c => c.json({error:'Not found'},404));
-app.onError((error,c) => { console.error('Request failed:',error.name); return c.json({error:'Internal server error'},500); });
+app.onError((error,c) => { if (error instanceof HTTPException) return error.getResponse(); console.error('Request failed:',error.name); return c.json({error:'Internal server error'},500); });
 export default app;

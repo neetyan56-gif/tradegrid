@@ -1,0 +1,89 @@
+import { Hono, type Context } from 'hono';
+import { drizzle } from 'drizzle-orm/d1';
+import { sql, type SQL } from 'drizzle-orm';
+import { addDays, canManage, JOB_STATUSES, localDate, parseTime, PERIODS, type InvoiceRow, type JobStatus, type Overview, type Period, type SearchResults } from '@tradegrid/shared';
+import type { Env } from './env';
+import { contains, fail } from './member';
+import { activityRows, daysBetween, jobRows, localToday, OPEN, STATUS, teamRows, visibleJobs } from './queries';
+import { INVOICES } from './money';
+
+const overview = new Hono<Env>();
+
+/** Every figure is counted from saved records. Each one's meaning is written next to it on the dashboard. */
+overview.get('/overview', async c => {
+  const id = (c.req.query('period') ?? '30d') as Period;
+  if (!PERIODS.includes(id)) fail(400, 'Unknown period', 'period');
+  const db = drizzle(c.env.DB);
+  const member = c.var.member;
+  const { timezone, currency } = await db.get<{ timezone: string; currency: string }>(sql`SELECT timezone, currency FROM workspaces WHERE id = ${member.workspaceId}`);
+  const today = localToday(timezone);
+  const from = { today, '7d': addDays(today, -6), '30d': addDays(today, -29), month: `${today.slice(0, 7)}-01` }[id];
+  const period = daysBetween(from, today, timezone);
+  const day = daysBetween(today, today, timezone);
+  const week = daysBetween(today, addDays(today, 6), timezone);
+  const now = new Date().toISOString();
+  const live = sql`j.archived_at IS NULL`;
+  const soon = sql`${live} AND ${STATUS} = 'scheduled' AND j.scheduled_start >= ${now} AND j.scheduled_start < ${week.end}`;
+  const [counts, completed, upcomingCount, todayJobs, upcoming, requests, activity, team, sample] = await Promise.all([
+    db.all<{ status: JobStatus; n: number }>(sql`SELECT ${STATUS} AS status, COUNT(*) AS n FROM jobs j WHERE ${visibleJobs(member)} AND ${live} GROUP BY 1`),
+    db.get<{ n: number }>(sql`SELECT COUNT(*) AS n FROM jobs j WHERE ${visibleJobs(member)} AND ${STATUS} = 'completed' AND j.completed_at >= ${period.start} AND j.completed_at < ${period.end}`),
+    db.get<{ n: number }>(sql`SELECT COUNT(*) AS n FROM jobs j WHERE ${visibleJobs(member)} AND ${soon}`),
+    jobRows(db, member, sql`${live} AND ${STATUS} NOT IN ('cancelled', 'new_request') AND j.scheduled_start >= ${day.start} AND j.scheduled_start < ${day.end}`, sql`ORDER BY j.scheduled_start LIMIT 10`),
+    jobRows(db, member, sql`${soon} AND j.scheduled_start >= ${day.end}`, sql`ORDER BY j.scheduled_start LIMIT 5`),
+    jobRows(db, member, sql`${live} AND ${STATUS} = 'new_request'`, sql`ORDER BY j.number DESC LIMIT 5`),
+    canManage(member.role) ? activityRows(db, member, 8) : [],
+    canManage(member.role) ? teamRows(db, member.workspaceId, timezone) : null,
+    db.get<{ found: number }>(sql`SELECT EXISTS (SELECT 1 FROM jobs WHERE workspace_id = ${member.workspaceId} AND substr(id, 1, 7) = 'sample-') AS found`),
+  ]);
+  const statusCounts = Object.fromEntries(JOB_STATUSES.map(s => [s, counts.find(r => r.status === s)?.n ?? 0])) as Overview['statusCounts'];
+  return c.json<Overview>({
+    period: { id, from, to: today }, statusCounts, today: todayJobs, upcoming, requests, activity, team, hasSample: !!sample.found,
+    metrics: {
+      activeJobs: statusCounts.scheduled + statusCounts.in_progress + statusCounts.on_hold, completedJobs: completed.n, upcoming: upcomingCount.n, newRequests: statusCounts.new_request,
+      availableTeam: team && team.filter(m => m.today_jobs === 0).length,
+    },
+    money: member.role === 'owner' ? await moneyFor(c, currency, timezone, id === 'today' ? addDays(today, -6) : from, from, today) : null,
+  });
+});
+
+async function moneyFor(c: Context<Env>, currency: string, timezone: string, trendFrom: string, from: string, today: string): Promise<Overview['money']> {
+  const db = drizzle(c.env.DB);
+  const { workspaceId } = c.var.member;
+  const { start, end } = daysBetween(trendFrom < from ? trendFrom : from, today, timezone);
+  const inRange = sql`workspace_id = ${workspaceId} AND currency = ${currency} AND datetime(created_at) >= datetime(${start}) AND datetime(created_at) < datetime(${end})`;
+  const entries = (table: SQL) => db.all<{ created_at: string; cents: number }>(sql`SELECT created_at, SUM(amount_cents) AS cents FROM ${table} AND ${inRange} GROUP BY created_at`);
+  const open = sql`i.workspace_id = ${workspaceId} AND i.status IN ('issued', 'partially_paid')`;
+  const [payments, costs, unpaid, other] = await Promise.all([
+    entries(sql`payments WHERE status = 'succeeded'`),
+    entries(sql`job_costs WHERE amount_cents > 0`),
+    db.all<InvoiceRow>(sql`${INVOICES} WHERE ${open} AND i.currency = ${currency} ORDER BY datetime(i.created_at)`),
+    db.get<{ found: number }>(sql`SELECT EXISTS (SELECT 1 FROM payments WHERE workspace_id = ${workspaceId} AND currency <> ${currency}) OR EXISTS (SELECT 1 FROM job_costs WHERE workspace_id = ${workspaceId} AND currency <> ${currency}) OR EXISTS (SELECT 1 FROM invoices i WHERE ${open} AND i.currency <> ${currency}) AS found`),
+  ]);
+  const byDay = (rows: typeof payments) => {
+    const sums = new Map<string, number>();
+    for (const r of rows) { const d = localDate(parseTime(r.created_at), timezone); sums.set(d, (sums.get(d) ?? 0) + r.cents); }
+    return sums;
+  };
+  const [paid, spent] = [byDay(payments), byDay(costs)];
+  const trend: NonNullable<Overview['money']>['trend'] = [];
+  for (let d = trendFrom; d <= today; d = addDays(d, 1)) trend.push({ date: d, revenue: paid.get(d) ?? 0, expenses: spent.get(d) ?? 0 });
+  const total = (key: 'revenue' | 'expenses') => trend.reduce((sum, t) => (t.date >= from ? sum + t[key] : sum), 0);
+  return {
+    currency, revenue: total('revenue'), expenses: total('expenses'), trend, otherCurrencies: !!other.found, invoices: unpaid.slice(0, 5),
+    outstanding: { count: unpaid.length, cents: unpaid.reduce((sum, i) => sum + Math.max(i.total_cents - i.paid_cents, 0), 0) },
+  };
+}
+
+overview.get('/search', async c => {
+  const q = (c.req.query('q') ?? '').trim().slice(0, 100);
+  if (q.length < 2) return c.json<SearchResults>({ jobs: [], customers: [] });
+  const db = drizzle(c.env.DB);
+  const { workspaceId, role } = c.var.member;
+  const [jobs, customers] = await Promise.all([
+    db.all<SearchResults['jobs'][number]>(sql`SELECT j.id, j.number, j.title, cu.name AS customer_name, ${STATUS} AS status FROM jobs j JOIN customers cu ON cu.workspace_id = j.workspace_id AND cu.id = j.customer_id
+      WHERE ${visibleJobs(c.var.member)} AND j.archived_at IS NULL AND ${contains(['j.title', 'cu.name', 'j.category', "printf('job-%04d', j.number)"], q)} ORDER BY ${OPEN} DESC, j.number DESC LIMIT 6`),
+    canManage(role) ? db.all<SearchResults['customers'][number]>(sql`SELECT id, name, company_name FROM customers WHERE workspace_id = ${workspaceId} AND archived_at IS NULL AND ${contains(['name', 'company_name', 'email', 'phone'], q)} ORDER BY name COLLATE NOCASE LIMIT 6`) : [],
+  ]);
+  return c.json<SearchResults>({ jobs, customers });
+});
+export default overview;

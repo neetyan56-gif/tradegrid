@@ -26,9 +26,9 @@ export interface OnboardingInput {
   teamSize: number; monthlyJobs: number; planId: string; featureIds: string[];
 }
 export interface Dashboard {
-  workspace: { id: string; name: string; trade_name: string; service_area: string | null; team_size: number | null; timezone: string; currency: string };
+  workspace: { id: string; name: string; trade_id: string; trade_name: string; service_area: string | null; description: string | null; team_size: number | null; timezone: string; currency: string };
   role: Role;
-  subscription: { plan_id: string; plan_name: string; status: string; seat_limit: number | null };
+  subscription: { plan_id: string; plan_name: string; status: string; seat_limit: number | null; plan_credits: number | null };
   seatsUsed: number;
   features: { id: string; name: string; entitled: number; enabled: number; allocated: number; credits_per_unit: number; unit: AiRate['unit'] }[];
   credits: { granted: number; reserved: number; spent: number; period_end: string } | null;
@@ -62,3 +62,59 @@ export function recommendPlan(catalog: Pick<Catalog, 'plans' | 'planFeatures' | 
     : `Your estimated ${credits.toLocaleString('en')} AI credits exceed the ${plan.base_ai_credits.toLocaleString('en')} included each month`);
   return { plan, estimatedCredits: credits, reasons };
 }
+
+export * from './time';
+
+export const JOB_STATUSES = ['new_request', 'scheduled', 'in_progress', 'on_hold', 'completed', 'cancelled'] as const;
+export type JobStatus = typeof JOB_STATUSES[number];
+export const JOB_PRIORITIES = ['low', 'normal', 'high', 'urgent'] as const;
+export type JobPriority = typeof JOB_PRIORITIES[number];
+/** What an employee may set on a job they are assigned to. */
+export const FIELD_STATUSES: readonly JobStatus[] = ['in_progress', 'on_hold', 'completed'];
+export const COST_CATEGORIES = ['labor', 'material', 'mileage', 'permit', 'other'] as const;
+export type CostCategory = typeof COST_CATEGORIES[number];
+export const PERIODS = ['today', '7d', '30d', 'month'] as const;
+export type Period = typeof PERIODS[number];
+export const canManage = (role: Role) => role !== 'employee';
+
+export interface Page<T> { items: T[]; total: number; page: number; pageSize: number }
+export interface Address { line: string; city: string; region: string; postalCode: string }
+export interface SavedAddress { id: string; address_line: string; city: string | null; region: string | null; postal_code: string | null }
+export interface CustomerInput { name: string; companyName: string; email: string; phone: string; notes: string; address: Address | null }
+export interface CustomerRow { id: string; name: string; company_name: string | null; email: string | null; phone: string | null; address: string | null; jobs: number; sample: number }
+export interface CustomerDetail { customer: { id: string; name: string; company_name: string | null; email: string | null; phone: string | null; notes: string | null; primary_address_id: string | null; created_at: string; sample: number }; addresses: SavedAddress[]; jobs: JobRow[] }
+export interface JobInput {
+  title: string; customerId: string | null; newCustomer: CustomerInput | null; addressId: string | null; newAddress: Address | null;
+  category: string; description: string; date: string | null; time: string | null; durationMinutes: number;
+  priority: JobPriority; status: JobStatus; estimatedHours: number | null; actualHours: number; assignees: string[];
+}
+export interface JobRow {
+  id: string; number: number | null; title: string; status: JobStatus; priority: JobPriority; category: string | null;
+  customer_id: string; customer_name: string; address: string | null; latitude: number | null; longitude: number | null;
+  scheduled_start: string | null; scheduled_end: string | null; assignees: string | null; archived_at: string | null; sample: number;
+}
+export interface TeamMember { id: string; user_id: string; name: string; role: Role; open_jobs: number; today_jobs: number }
+export interface Activity { at: string; actor: string | null; action: string; status: JobStatus | null; note: string | null; entity: 'job' | 'customer' | 'workspace'; entity_id: string | null; label: string | null }
+/** unit_cents and amount_cents are present for owners only. */
+export interface Material { id: string; name: string; quantity: number; unit_cents?: number | null; amount_cents?: number }
+export interface Expense { id: string; job_id: string; job_title: string; category: CostCategory; description: string | null; amount_cents: number; currency: string; created_at: string; sample: number }
+export interface JobDetail {
+  job: JobRow & { description: string | null; address_id: string | null; estimated_labor_minutes: number | null; total_labor_minutes: number; version: number; created_at: string; updated_at: string; customer_email: string | null; customer_phone: string | null };
+  team: { id: string; name: string; role: Role }[]; notes: { id: string; body: string; author: string; created_at: string }[]; materials: Material[]; activity: Activity[];
+  /** null for everyone but the owner */
+  costs: Expense[] | null;
+}
+export interface InvoiceRow { id: string; number: string; status: string; currency: string; total_cents: number; paid_cents: number; customer_name: string; job_id: string; job_title: string; created_at: string; sample: number }
+export interface Overview {
+  period: { id: Period; from: string; to: string };
+  metrics: { activeJobs: number; completedJobs: number; upcoming: number; newRequests: number; availableTeam: number | null };
+  statusCounts: Record<JobStatus, number>;
+  today: JobRow[]; upcoming: JobRow[]; requests: JobRow[]; activity: Activity[]; team: TeamMember[] | null;
+  /** null for everyone but the owner. Only amounts in the business currency are added up. */
+  money: { currency: string; revenue: number; expenses: number; outstanding: { count: number; cents: number }; invoices: InvoiceRow[]; trend: { date: string; revenue: number; expenses: number }[]; otherCurrencies: boolean } | null;
+  hasSample: boolean;
+}
+export interface SearchResults { jobs: { id: string; number: number | null; title: string; customer_name: string; status: JobStatus }[]; customers: { id: string; name: string; company_name: string | null }[] }
+export interface Notice { id: string; kind: string; body: string; read_at: string | null; created_at: string }
+export interface WorkspaceSettings { name: string; tradeId: string; serviceArea: string; description: string; currency: 'CAD' | 'USD'; timezone: string; teamSize: number }
+export const jobNumber = (n: number | null) => (n === null ? 'Job' : `JOB-${String(n).padStart(4, '0')}`);

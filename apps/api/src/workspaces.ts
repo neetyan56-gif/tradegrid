@@ -1,15 +1,20 @@
 import { Hono } from 'hono';
-import { createMiddleware } from 'hono/factory';
 import { drizzle } from 'drizzle-orm/d1';
 import { sql } from 'drizzle-orm';
 import { z } from 'zod';
-import { fitsTeam, isEntitled, type Dashboard, type Financials, type Role } from '@tradegrid/shared';
+import { fitsTeam, isEntitled, type Dashboard, type Financials } from '@tradegrid/shared';
 import type { Env } from './env';
 import { requireUser } from './auth';
 import { batch } from './batch';
 import { loadCatalog } from './catalog';
+import { requireMember, requireOwner, validTimezone } from './member';
+import jobs from './jobs';
+import customers from './customers';
+import money from './money';
+import overview from './overview';
+import settings from './settings';
+import sample from './sample';
 
-const validTimezone = (tz: string) => { try { new Intl.DateTimeFormat('en', { timeZone: tz }); return true; } catch { return false; } };
 const onboardingSchema = z.object({
   name: z.string().trim().min(1, 'Enter your business name').max(120),
   tradeId: z.string(),
@@ -21,20 +26,6 @@ const onboardingSchema = z.object({
   planId: z.string(),
   featureIds: z.array(z.string()).max(50),
 });
-
-/** Every workspace query is scoped by the id proven here. Non-members get 404 so ids cannot be probed. */
-const requireMember = createMiddleware<Env>(async (c, next) => {
-  const workspaceId = c.req.param('workspaceId') ?? '';
-  const member = await drizzle(c.env.DB).get<{ role: Role } | undefined>(sql`
-    SELECT m.role FROM memberships m JOIN workspaces w ON w.id = m.workspace_id
-    WHERE m.workspace_id = ${workspaceId} AND m.user_id = ${c.var.user.id} AND m.status = 'active' AND w.archived_at IS NULL`);
-  if (!member) return c.json({ error: 'Not found' }, 404);
-  c.set('member', { workspaceId, role: member.role });
-  c.header('Cache-Control', 'no-store');
-  await next();
-});
-/** Founder decision: revenue, wages and profit are strictly owner-only. Any route returning them must use this. */
-const requireOwner = createMiddleware<Env>(async (c, next) => (c.var.member.role === 'owner' ? next() : c.json({ error: 'Owner access required' }, 403)));
 
 const workspaces = new Hono<Env>();
 
@@ -91,14 +82,19 @@ workspaces.post('/', requireUser, async c => {
   return c.json({ workspaceId: id }, 201);
 });
 
-workspaces.get('/:workspaceId/dashboard', requireUser, requireMember, async c => {
+// Everything below one business needs a login and an active membership, including routes added later.
+workspaces.use('/:workspaceId/*', requireUser, requireMember);
+for (const [path, routes] of Object.entries({ jobs, customers, 'sample-data': sample })) workspaces.route(`/:workspaceId/${path}`, routes);
+for (const routes of [money, overview, settings]) workspaces.route('/:workspaceId', routes);
+
+workspaces.get('/:workspaceId/dashboard', async c => {
   const { workspaceId, role } = c.var.member;
   const db = drizzle(c.env.DB);
   const now = new Date().toISOString();
   const [workspace, subscription, seats, features, credits] = await Promise.all([
-    db.get<Dashboard['workspace']>(sql`SELECT w.id, w.name, t.name AS trade_name, b.service_area, w.team_size, w.timezone, w.currency
+    db.get<Dashboard['workspace']>(sql`SELECT w.id, w.name, w.trade_id, t.name AS trade_name, b.service_area, b.description, w.team_size, w.timezone, w.currency
       FROM workspaces w JOIN trades t ON t.id = w.trade_id LEFT JOIN business_profiles b ON b.workspace_id = w.id WHERE w.id = ${workspaceId}`),
-    db.get<Dashboard['subscription']>(sql`SELECT s.plan_id, p.name AS plan_name, s.status, COALESCE(s.seat_limit_override, p.seat_limit) AS seat_limit
+    db.get<Dashboard['subscription']>(sql`SELECT s.plan_id, p.name AS plan_name, s.status, COALESCE(s.seat_limit_override, p.seat_limit) AS seat_limit, p.base_ai_credits AS plan_credits
       FROM subscriptions s JOIN plans p ON p.id = s.plan_id WHERE s.workspace_id = ${workspaceId}`),
     db.get<{ n: number }>(sql`SELECT COUNT(*) AS n FROM memberships WHERE workspace_id = ${workspaceId} AND status = 'active'`),
     // enabled requires the plan too, so a later downgrade switches a feature off by itself
@@ -116,7 +112,7 @@ workspaces.get('/:workspaceId/dashboard', requireUser, requireMember, async c =>
   return c.json<Dashboard>({ workspace, role, subscription, seatsUsed: seats.n, features, credits: credits ?? null });
 });
 
-workspaces.get('/:workspaceId/financials', requireUser, requireMember, requireOwner, async c => {
+workspaces.get('/:workspaceId/financials', requireOwner, async c => {
   const db = drizzle(c.env.DB);
   const { workspaceId } = c.var.member;
   const [revenue, wages] = await Promise.all([

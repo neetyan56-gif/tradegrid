@@ -10,7 +10,7 @@ import type { Env } from '../src/env';
 export const ORIGIN = 'http://localhost:5173';
 type Bindings = Env['Bindings'];
 // Run through Node: Windows cannot spawn pnpm or wrangler, which are .cmd launchers there.
-const WRANGLER = join(dirname(createRequire(import.meta.url).resolve('wrangler/package.json')), 'bin', 'wrangler.js');
+export const WRANGLER = join(dirname(createRequire(import.meta.url).resolve('wrangler/package.json')), 'bin', 'wrangler.js');
 
 /** Real local D1 in a throwaway folder, migrated by the same command developers run. */
 export async function setup() {

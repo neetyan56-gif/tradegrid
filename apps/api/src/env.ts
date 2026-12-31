@@ -9,5 +9,5 @@ export type Env = {
     OIDC_CLIENT_ID?: string;
     OIDC_CLIENT_SECRET?: string;
   };
-  Variables: { user: { id: string; displayName: string; email: string }; member: { workspaceId: string; role: Role } };
+  Variables: { user: { id: string; displayName: string; email: string }; member: { id: string; workspaceId: string; role: Role } };
 };

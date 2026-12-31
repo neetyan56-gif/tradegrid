@@ -17,6 +17,34 @@ Base path `/api/v1`. JSON in and out; errors are `{ "error": "message" }`. State
 | GET `/workspaces/:id/dashboard` | Active member | Business, plan, features, credits |
 | GET `/workspaces/:id/financials` | Owner | Revenue and private wages |
 
-Revenue, wages and profit are strictly owner-only. Any future route that returns them, or job costs that reveal profit, must use `requireOwner`.
+### Operations (Mission 03.03)
 
-Status codes: 400 invalid input, 401 not signed in, 403 wrong role or origin, 404 not a member (or no such workspace), 409 already owns a business, 422 the plan does not allow the team size or a feature.
+All below `/workspaces/:id`. "Member" means any active member; employees then see only the jobs they are assigned to.
+
+| Method and path | Access | Purpose |
+|---|---|---|
+| GET `/overview?period=today\|7d\|30d\|month` | Member | Dashboard figures. `money` is null for everyone but the owner; `team` and customer activity are for managers and up |
+| GET `/search?q=` | Member | Jobs; customers too for managers and owners |
+| GET `/jobs` | Member | `q`, `status` (`open` or one status), `from`, `to` (local days), `worker`, `sort` (`schedule`, `newest`, `title`, `customer`, `priority`), `archived=1`, `page`. 20 a page, or 200 when both `from` and `to` are given |
+| POST `/jobs` | Manager | Create a job, optionally with a new customer |
+| GET `/jobs/:jobId` | Member | Detail, team, notes, materials, history. Prices and costs for the owner only |
+| PUT `/jobs/:jobId` | Manager | Edit or reschedule. Needs the `version` that was read; 409 if someone saved in between |
+| POST `/jobs/:jobId/status` | Member | `{ status }`. Employees: in progress, on hold, completed |
+| POST `/jobs/:jobId/archive` | Manager | `{ archived }`. Jobs are never deleted |
+| POST `/jobs/:jobId/notes` | Member | `{ body }` |
+| POST, PUT `/jobs/:jobId/materials[/:materialId]` | Member | `{ name, quantity, unitCents? }`. Only the owner may send `unitCents` |
+| DELETE `/jobs/:jobId/materials/:materialId` | Manager | Priced materials: owner only |
+| GET, POST `/customers`, GET, PUT `/customers/:customerId` | Manager | Customer list and details. 25 a page |
+| GET `/invoices` | Owner | Existing invoices, read only |
+| GET, POST `/expenses`, DELETE `/expenses/:expenseId` | Owner | Job costs |
+| GET `/team` | Manager | Names, roles and workload; never emails or wages |
+| PUT `/settings` | Owner | Business details, checked against the plan |
+| PUT `/features/:featureId` | Owner | `{ enabled }`. 422 when the plan does not include it. Uses no credits |
+| GET `/notifications`, POST `/notifications/read` | Member | The person's own notices |
+| GET, POST, DELETE `/sample-data` | Owner, staging and localhost only | Fictional records. 404 everywhere else |
+
+Validation errors add `field`, the name of the input to fix.
+
+Revenue, wages and profit are strictly owner-only. Any future route that returns them, or job costs that reveal profit, must use `requireOwner`. Queries that read jobs must use `visibleJobs`.
+
+Status codes: 400 invalid input, 401 not signed in, 403 wrong role or origin, 404 not a member (or no such workspace), 409 already owns a business or an outdated `version`, 422 the plan does not allow the team size or a feature.

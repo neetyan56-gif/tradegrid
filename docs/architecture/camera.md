@@ -1,4 +1,4 @@
-# TradeGrid Camera: requirements for a later mission
+# TradeGrid Camera: requirements for Mission 03.05
 
 Approved for planning only. Nothing here is built.
 
@@ -19,13 +19,16 @@ Employees take work photos inside TradeGrid. They go to the company's private st
 | Job and who works on it | `jobs`, `job_assignments` |
 | Stored file | `files`: `object_key`, type, size, uploader, `status` (pending, ready, quarantined, deleted), `visibility` (assigned team or owner only) |
 | Photo on a job | `job_files` |
-| Job site | `customer_addresses`, text only |
+| Job site | `customer_addresses`, with optional `latitude` and `longitude` since migration 0006. Only sample records have them |
+| Name to file photos under | `jobs.number`, shown as JOB-0001, unique per business |
+| Who may see a job | `visibleJobs` in `apps/api/src/queries.ts` |
+| Place in the app | Company Photos, and a Photos tab on every job. Both are labelled Preview and accept nothing |
 
 Foreign keys on `(workspace_id, id)` already stop a photo being attached to another company's job.
 
 ## What is missing
 
-- **Migration, additive:** a photo table keyed to `files`: capture time, optional latitude, longitude and accuracy, optional caption, and how the job was chosen. Coordinates for `customer_addresses`.
+- **Migration, additive:** a photo table keyed to `files`: capture time, optional latitude, longitude and accuracy, optional caption, and how the job was chosen.
 - **R2:** one private bucket per environment, bound to the API Worker. Object keys `workspace/<workspace id>/<file id>`, made by the server.
 - **Upload:** the server checks membership and job assignment, creates a `pending` file, takes the bytes, checks the real type and size, then marks it `ready`.
 - **Viewing:** always through the API, which checks membership and `visibility` first.
