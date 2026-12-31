@@ -49,6 +49,12 @@ export function useApi<T>(path: string) {
   }, [path, turn, refresh]);
   return { ...state, loading: state.loaded !== path, reload: useCallback(() => setTurn(n => n + 1), []) };
 }
+/** The value once typing has paused, so a search does not ask the server about every letter. */
+export function useSettled(value: string) {
+  const [settled, setSettled] = useState(value);
+  useEffect(() => { const timer = setTimeout(() => setSettled(value), 300); return () => clearTimeout(timer); }, [value]);
+  return settled;
+}
 /** Runs one save at a time and keeps its error next to the form. */
 export function useAction() {
   const { refresh } = useSession();

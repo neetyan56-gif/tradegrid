@@ -37,13 +37,16 @@ export const teamRows = (db: DrizzleD1Database, workspaceId: string, timezone: s
     WHERE m.workspace_id = ${workspaceId} AND m.status = 'active' GROUP BY m.id ORDER BY m.role = 'owner' DESC, u.display_name`);
 };
 
-/** What happened, newest first. Money entries are left out for everyone but the owner. */
+/** The + keeps SQLite off the by-time index when one job is wanted, where it would walk the whole history looking for that job. */
+const newest = (jobId?: string) => sql.raw(`ORDER BY ${jobId ? '+' : ''}datetime(created_at) DESC, rowid DESC`);
+/** What happened, newest first. Money entries are left out for everyone but the owner. Each half is cut to `limit` before joining, or every view would read the whole history. */
 export const activityRows = (db: DrizzleD1Database, member: Member, limit: number, jobId?: string) => db.all<Activity>(sql`
   SELECT e.at, u.display_name AS actor, e.action, e.status, e.note, e.entity, e.entity_id, COALESCE(j.title, cu.name) AS label FROM (
-    SELECT created_at AS at, rowid AS seq, actor_user_id, 'job.status' AS action, status, note, 'job' AS entity, job_id AS entity_id FROM job_status_events WHERE workspace_id = ${member.workspaceId}
-    UNION ALL SELECT created_at, rowid, actor_user_id, action, NULL, NULL, entity_type, entity_id FROM audit_logs WHERE workspace_id = ${member.workspaceId}
+    SELECT * FROM (SELECT created_at AS at, rowid AS seq, actor_user_id, 'job.status' AS action, status, note, 'job' AS entity, job_id AS entity_id FROM job_status_events
+      WHERE workspace_id = ${member.workspaceId}${jobId ? sql` AND job_id = ${jobId}` : sql``} ${newest(jobId)} LIMIT ${limit})
+    UNION ALL SELECT * FROM (SELECT created_at, rowid, actor_user_id, action, NULL, NULL, entity_type, entity_id FROM audit_logs
+      WHERE workspace_id = ${member.workspaceId}${jobId ? sql` AND entity_type = 'job' AND entity_id = ${jobId}` : sql``}${member.role === 'owner' ? sql`` : sql` AND action NOT LIKE 'expense.%'`} ${newest(jobId)} LIMIT ${limit})
   ) e LEFT JOIN users u ON u.id = e.actor_user_id
     LEFT JOIN jobs j ON e.entity = 'job' AND j.workspace_id = ${member.workspaceId} AND j.id = e.entity_id
     LEFT JOIN customers cu ON e.entity = 'customer' AND cu.workspace_id = ${member.workspaceId} AND cu.id = e.entity_id
-  WHERE 1 = 1${jobId ? sql` AND e.entity = 'job' AND e.entity_id = ${jobId}` : sql``}${member.role === 'owner' ? sql`` : sql` AND e.action NOT LIKE 'expense.%'`}
   ORDER BY datetime(e.at) DESC, e.seq DESC LIMIT ${limit}`);

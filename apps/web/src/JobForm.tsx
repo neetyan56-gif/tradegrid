@@ -4,7 +4,7 @@ import { JOB_PRIORITIES, JOB_STATUSES, localDate, localTime, parseTime, type Add
 import { useBusiness } from './business';
 import { AddressFields, addressText, CustomerFields, fieldError, NEW_CUSTOMER, NO_ADDRESS, toCustomer, type CustomerDraft } from './Customers';
 import { PRIORITY_LABEL, STATUS_LABEL } from './format';
-import { api, useAction, useApi } from './session';
+import { api, useAction, useApi, useSettled } from './session';
 import { FormError, Loaded, PageHeader, Segments, SelectField, TextArea, TextField, toast } from './ui';
 
 type Draft = Omit<JobInput, 'newCustomer' | 'newAddress' | 'estimatedHours' | 'actualHours' | 'date' | 'time'> & { isNew: boolean; newCustomer: CustomerDraft; newAddress: Address; estimatedHours: string; actualHours: string; date: string; time: string };
@@ -83,7 +83,7 @@ function Editor({ id, version, initial, timezone }: { id?: string; version?: num
 function CustomerPicker({ value, error, onChange }: { value: string | null; error: string | false; onChange: (id: string | null) => void }) {
   const { path } = useBusiness();
   const [q, setQ] = useState('');
-  const list = useApi<Page<CustomerRow>>(path(`/customers?q=${encodeURIComponent(q.trim())}`));
+  const list = useApi<Page<CustomerRow>>(path(`/customers?q=${encodeURIComponent(useSettled(q.trim()))}`));
   const items = list.data?.items ?? [];
   return <div className="grid gap-4 sm:grid-cols-2">
     <TextField label="Find a customer" optional type="search" placeholder="Name, phone or street" value={q} onChange={e => setQ(e.target.value)} hint={list.data && list.data.total > items.length ? `Showing ${items.length} of ${list.data.total}. Search to narrow them down.` : list.data && !items.length ? 'Nobody matches. Choose New customer to add them.' : undefined} />

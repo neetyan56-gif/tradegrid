@@ -150,6 +150,49 @@ test('settings and AI features save, and credits separate planned from used', as
   await expect(metric(page, 'Available')).toHaveText('1,480');
 });
 
+test('prices in two currencies are never added together, and a search waits for the typing to stop', async ({ page }) => {
+  await newBusiness(page);
+  await page.goto('/app/jobs/new');
+  await page.getByLabel('Job title').fill('Two currencies');
+  await page.getByRole('button', { name: 'New customer' }).click();
+  await page.getByLabel('Customer name').fill('Pat Example');
+  await page.getByRole('button', { name: 'Create job' }).click();
+  await heading(page, 'Two currencies');
+  const job = page.url();
+  const addMaterial = async (name: string, currency: string, cost: string) => {
+    await page.goto(`${job}?tab=materials`);
+    await page.getByRole('button', { name: 'Add material' }).click();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByLabel('Material').fill(name);
+    await dialog.getByLabel(`Unit cost (${currency})`).fill(cost);
+    await dialog.getByRole('button', { name: 'Add material' }).click();
+    await expect(main(page).getByRole('cell', { name, exact: true })).toBeVisible();
+  };
+  await addMaterial('Pipe', 'CAD', '50');
+  await expect(page.getByRole('row', { name: 'Total materials' })).toHaveText('Total materials$50');
+  await page.goto('/app/settings');
+  await page.getByLabel('Currency').selectOption('USD');
+  await page.getByRole('button', { name: 'Save changes' }).click();
+  await expect(page.getByText('Settings saved')).toBeVisible();
+  await addMaterial('Valve', 'USD', '30');
+  await expect(page.getByRole('row', { name: 'Total materials' })).toContainText('$50 CAD + $30 USD');
+  await page.getByRole('button', { name: 'Edit Pipe' }).click();
+  await expect(page.getByLabel('Unit cost (CAD)')).toHaveValue('50.00');
+  await page.keyboard.press('Escape');
+  await page.getByRole('tab', { name: 'Costs' }).click();
+  await expect(page.getByRole('row', { name: 'Total $50 CAD + $30 USD', exact: true })).toBeVisible();
+  await page.goto('/app/expenses');
+  await expect(page.getByRole('cell', { name: '$50 CAD' })).toBeVisible();
+
+  await page.goto('/app/jobs/new');
+  await expect(page.getByRole('option', { name: 'Pat Example' })).toBeAttached();
+  const asked: string[] = [];
+  page.on('request', r => { if (r.url().includes('/customers?q=')) asked.push(new URL(r.url()).searchParams.get('q')!); });
+  await page.getByLabel('Find a customer').pressSequentially('nobody', { delay: 30 });
+  await expect(page.getByText('Nobody matches.')).toBeVisible();
+  expect(asked).toEqual(['nobody']);
+});
+
 test('the sidebar remembers how it was left, and previews say what they are', async ({ page }) => {
   await newBusiness(page);
   await page.getByRole('button', { name: 'Connect' }).click();
@@ -204,6 +247,11 @@ test.describe('on a phone', () => {
     await page.getByRole('link', { name: /Drain inspection|Water heater inspection/ }).first().click();
     await page.waitForLoadState('networkidle');
     expect(await page.evaluate(() => document.documentElement.scrollWidth), 'job').toBeLessThanOrEqual(375);
+    await page.goto('/app/jobs?q=faucet');
+    await page.getByRole('link', { name: /Kitchen faucet replacement/ }).first().click();
+    await page.getByRole('tab', { name: 'Materials' }).click();
+    await expect(page.getByRole('button', { name: 'Remove Main part' })).toBeInViewport({ ratio: 1 });
+    await expect(page.getByText('2 × $14.50')).toBeVisible();
     const shortcuts = page.getByRole('navigation', { name: 'Shortcuts' });
     await shortcuts.getByRole('link', { name: 'Camera' }).click();
     await heading(page, 'Company Photos');

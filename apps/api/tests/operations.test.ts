@@ -88,6 +88,23 @@ describe('jobs', () => {
     expect((await call(owner, `/jobs/${jobId}`, { ...job, customerId: stale.customer_id, version: stale.version }, 'PUT')).status).toBe(409);
     expect((await detail(jobId)).job.title).toBe('Replace the sink');
   });
+  it('keeps only the first of two saves made at the same moment', async () => {
+    const jobId = await makeJob();
+    const people: Record<string, string> = { A: 'mw', B: 'mm' };
+    for (let round = 0; round < 5; round++) {
+      const { job: j } = await detail(jobId);
+      const save = async (who: string) => ({ who, status: (await call(owner, `/jobs/${jobId}`, { ...job, customerId: j.customer_id, version: j.version, title: `${who} ${round}`, newAddress: { ...address, line: `${who} ${round} Race Street` }, assignees: [people[who]] }, 'PUT')).status });
+      const saves = await Promise.all([save('A'), save('B')]);
+      expect(saves.map(s => s.status).sort()).toEqual([200, 409]);
+      const winner = saves.find(s => s.status === 200)!.who;
+      const after = await detail(jobId);
+      expect(after.job).toMatchObject({ title: `${winner} ${round}`, version: j.version + 1 });
+      expect(after.team.map(m => m.id)).toEqual([people[winner]]);
+      expect(after.activity.filter(a => a.action === 'job.updated')).toHaveLength(round + 1);
+    }
+    // Nothing of the refused saves is left behind.
+    expect((await t.env.DB.prepare("SELECT COUNT(*) AS n FROM customer_addresses WHERE address_line LIKE '%Race Street'").first<{ n: number }>())!.n).toBe(5);
+  });
   it('moves through every status, keeping New request and On hold apart from Scheduled', async () => {
     const jobId = await makeJob();
     expect((await call(owner, `/jobs/${jobId}/status`, { status: 'scheduled' })).status).toBe(400); // no date yet
@@ -175,7 +192,7 @@ describe('permissions', () => {
     expect((await call(manager, `/jobs/${jobId}/materials/${materialId}`, { name: 'Copper pipe', quantity: 2 }, 'PUT')).status).toBe(200);
     await made('/expenses', { jobId, category: 'labor', description: 'Private wage note', amountCents: 88_888 });
     const full = await detail(jobId);
-    expect(full.materials).toEqual([{ id: materialId, name: 'Copper pipe', quantity: 2, unit_cents: 7777, amount_cents: 15_554 }]);
+    expect(full.materials).toEqual([{ id: materialId, name: 'Copper pipe', quantity: 2, unit_cents: 7777, amount_cents: 15_554, currency: 'CAD' }]);
     expect(full.costs!.map(k => [k.category, k.amount_cents])).toEqual([['material', 15_554], ['labor', 88_888]]);
     for (const who of [manager, worker]) {
       for (const path of ['/invoices', '/expenses', '/financials', '/sample-data']) expect((await call(who, path)).status, path).toBe(403);
@@ -254,7 +271,53 @@ describe('dashboard figures', () => {
   });
 });
 
+describe('cost of reading', () => {
+  it('does not read a business’s whole history to show its latest changes, or every job for each customer', async () => {
+    const boss = await register(t.env, 'Reader');
+    const ws = await createWorkspace(t.env, boss.cookie);
+    const customerId = await made('/customers', customer, boss, ws);
+    const jobId = await made('/jobs', { ...job, customerId }, boss, ws);
+    let rows = 0;
+    // Counts what D1 reports, and what the free plan limits, for every query of a request.
+    const counted = (target: D1PreparedStatement): D1PreparedStatement => new Proxy(target, { get(s, key) {
+      if (key === 'bind') return (...values: unknown[]) => counted(s.bind(...values));
+      if (key === 'all') return async () => { const result = await s.all(); rows += result.meta.rows_read; return result; };
+      if (key === 'raw') return async () => { rows += (await s.all()).meta.rows_read; return s.raw(); };
+      return Reflect.get(s, key).bind(s);
+    } });
+    const DB = new Proxy(t.env.DB, { get: (db, key) => (key === 'prepare' ? (query: string) => counted(db.prepare(query)) : Reflect.get(db, key).bind(db)) });
+    const read = async (path: string) => { rows = 0; const res = await send({ ...t.env, DB }, `/workspaces/${ws}${path}`, { cookie: boss.cookie }); expect(res.status).toBe(200); return { rows, body: await res.json() }; };
+    const series = (n: number) => `WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ${n})`;
+    const paths = ['/overview', `/jobs/${jobId}`, '/customers'];
+    const before: number[] = [];
+    for (const path of paths) before.push((await read(path)).rows);
+    expect(Math.min(...before)).toBeGreaterThan(0);
+    await t.env.DB.batch([
+      t.env.DB.prepare(`${series(50)} INSERT INTO customers(id, workspace_id, name) SELECT 'read-c' || i, ?, 'Reader ' || i FROM n`).bind(ws),
+      t.env.DB.prepare(`${series(200)} INSERT INTO jobs(id, workspace_id, number, customer_id, title) SELECT 'read-j' || i, ?, 100 + i, 'read-c' || (i % 50 + 1), 'Job' FROM n`).bind(ws),
+      t.env.DB.prepare(`${series(5000)} INSERT INTO audit_logs(id, workspace_id, action, entity_type, entity_id, created_at) SELECT 'read-a' || i, ?, 'job.updated', 'job', 'read-j' || (i % 200 + 1), '2026-01-01 00:00:00' FROM n`).bind(ws),
+      t.env.DB.prepare(`${series(5000)} INSERT INTO job_status_events(id, workspace_id, job_id, status, created_at) SELECT 'read-s' || i, ?, 'read-j' || (i % 200 + 1), 'completed', '2026-01-01T00:00:00.000Z' FROM n`).bind(ws),
+    ]);
+    const [overview, page, list] = [await read(paths[0]!), await read(paths[1]!), await read(paths[2]!)];
+    expect(overview.rows - before[0]!).toBeLessThan(2500); // 10,000 history rows were added; the rest is counting 200 jobs
+    expect(page.rows - before[1]!).toBeLessThan(20);
+    expect(list.rows - before[2]!).toBeLessThan(1000); // 50 customers times 200 jobs would be 10,000
+    // The real changes are newer than the old history, in both spellings of a time.
+    expect((overview.body as Overview).activity.slice(0, 4).map(a => a.action).sort()).toEqual(['customer.created', 'job.created', 'job.status', 'workspace.created']);
+  });
+});
+
 describe('settings and features', () => {
+  it('keeps each price in the currency it was entered in', async () => {
+    const boss = await register(t.env, 'Two Currencies');
+    const ws = await createWorkspace(t.env, boss.cookie);
+    const jobId = await made('/jobs', { ...job, newCustomer: customer }, boss, ws);
+    const pipe = await made(`/jobs/${jobId}/materials`, { name: 'Pipe', quantity: 1, unitCents: 5000 }, boss, ws);
+    expect((await call(boss, '/settings', { name: 'Two', tradeId: 'plumbing', serviceArea: '', description: '', currency: 'USD', timezone: TZ, teamSize: 1 }, 'PUT', ws)).status).toBe(200);
+    await made(`/jobs/${jobId}/materials`, { name: 'Valve', quantity: 1, unitCents: 3000 }, boss, ws);
+    expect((await call(boss, `/jobs/${jobId}/materials/${pipe}`, { name: 'Pipe', quantity: 2, unitCents: 5000 }, 'PUT', ws)).status).toBe(200);
+    expect((await get<JobDetail>(boss, `/jobs/${jobId}`, ws)).materials.map(m => [m.name, m.amount_cents, m.currency])).toEqual([['Pipe', 10_000, 'CAD'], ['Valve', 3000, 'USD']]);
+  });
   it('saves business details, checked against the plan', async () => {
     const input = { name: 'Renamed Co', tradeId: 'hvac', serviceArea: 'Ajax', description: 'We fix heat', currency: 'USD', timezone: 'America/Vancouver', teamSize: 10 };
     const boss = await register(t.env, 'Settings');

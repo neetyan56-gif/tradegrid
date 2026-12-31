@@ -139,36 +139,38 @@ jobs.get('/:jobId', async c => {
     jobRows(db, c.var.member, sql`j.id = ${id}`, sql``, extra),
     db.all<JobDetail['team'][number]>(sql`SELECT m.id, u.display_name AS name, m.role FROM job_assignments ja JOIN memberships m ON m.id = ja.membership_id JOIN users u ON u.id = m.user_id WHERE ja.workspace_id = ${workspaceId} AND ja.job_id = ${id} ORDER BY u.display_name`),
     db.all<JobDetail['notes'][number]>(sql`SELECT n.id, n.body, u.display_name AS author, n.created_at FROM job_notes n JOIN users u ON u.id = n.author_user_id WHERE n.workspace_id = ${workspaceId} AND n.job_id = ${id} ORDER BY n.rowid DESC`),
-    db.all<{ id: string; name: string; quantity: number; unit_cents: number | null; amount_cents: number }>(sql`SELECT id, description AS name, COALESCE(quantity_milli, 1000) / 1000.0 AS quantity, unit_cents, amount_cents FROM job_costs WHERE workspace_id = ${workspaceId} AND job_id = ${id} AND category = 'material' ORDER BY rowid`),
+    db.all<{ id: string; name: string; quantity: number; unit_cents: number | null; amount_cents: number; currency: string }>(sql`SELECT id, description AS name, COALESCE(quantity_milli, 1000) / 1000.0 AS quantity, unit_cents, amount_cents, currency FROM job_costs WHERE workspace_id = ${workspaceId} AND job_id = ${id} AND category = 'material' ORDER BY rowid`),
     owner ? db.all<Expense>(sql`${EXPENSES} WHERE k.workspace_id = ${workspaceId} AND k.job_id = ${id} ORDER BY k.rowid`) : null,
     activityRows(db, c.var.member, 50, id),
   ]);
   return c.json<JobDetail>({
     job: rows[0] as JobDetail['job'], team, notes, activity, costs,
-    materials: materials.map(({ unit_cents, amount_cents, ...m }) => (owner ? { ...m, unit_cents, amount_cents } : m)),
+    materials: materials.map(({ unit_cents, amount_cents, currency, ...m }) => (owner ? { ...m, unit_cents, amount_cents, currency } : m)),
   });
 });
 
 jobs.put('/:jobId', requireManager, async c => {
   const input = await readBody(c, jobSchema.extend({ version: z.number().int() }));
   const job = await findJob(c);
-  if (job.version !== input.version) fail(409, 'Someone else changed this job. Reload it, then make your change again.');
+  const stale = () => fail(409, 'Someone else changed this job. Reload it, then make your change again.');
+  if (job.version !== input.version) stale();
   const r = await resolve(c, input, job.customer_id);
   const { workspaceId } = c.var.member;
   const { status, hold } = statusColumns(input.status);
   const before = await drizzle(c.env.DB).all<{ membership_id: string }>(sql`SELECT membership_id FROM job_assignments WHERE workspace_id = ${workspaceId} AND job_id = ${job.id}`);
   const keep = new Set(r.people.map(p => p.id));
   const removed = before.filter(b => !keep.has(b.membership_id));
+  // Someone may save between the check above and this write. The version then becomes NULL, which the column refuses, and the whole batch is undone.
   await batch(c.env.DB, [
     ...r.statements,
     sql`UPDATE jobs SET customer_id = ${r.customerId}, address_id = ${r.addressId}, title = ${input.title}, description = ${input.description || null}, category = ${input.category || null}, priority = ${input.priority}, status = ${status}, hold_state = ${hold},
       scheduled_start = ${r.start}, scheduled_end = ${r.end}, estimated_labor_minutes = ${input.estimatedHours === null ? null : minutes(input.estimatedHours)}, total_labor_minutes = ${minutes(input.actualHours)},
-      completed_at = CASE WHEN ${input.status} = 'completed' THEN COALESCE(completed_at, ${new Date().toISOString()}) END, version = version + 1, updated_at = CURRENT_TIMESTAMP WHERE workspace_id = ${workspaceId} AND id = ${job.id}`,
+      completed_at = CASE WHEN ${input.status} = 'completed' THEN COALESCE(completed_at, ${new Date().toISOString()}) END, version = CASE WHEN version = ${input.version} THEN version + 1 END, updated_at = CURRENT_TIMESTAMP WHERE workspace_id = ${workspaceId} AND id = ${job.id}`,
     ...removed.map(b => sql`DELETE FROM job_assignments WHERE workspace_id = ${workspaceId} AND job_id = ${job.id} AND membership_id = ${b.membership_id}`),
     ...assign(c, job.id, input.title, r.people.filter(p => !before.some(b => b.membership_id === p.id))),
     audit(c, r.start !== job.scheduled_start ? (r.start ? 'job.scheduled' : 'job.unscheduled') : 'job.updated', 'job', job.id),
     ...(input.status === job.status ? [] : [statusEvent(c, job.id, input.status)]),
-  ]);
+  ]).catch(error => { if (String(error).includes('jobs.version')) stale(); throw error; });
   return c.json({ id: job.id });
 });
 

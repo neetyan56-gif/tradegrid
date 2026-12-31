@@ -2,9 +2,9 @@ import { useState, type FormEvent, type ReactNode } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { Archive, ArchiveRestore, Camera, Mail, MapPin, Package, Pencil, Phone, StickyNote, Trash2, UsersRound } from 'lucide-react';
 import { FIELD_STATUSES, JOB_STATUSES, jobNumber, type JobDetail, type JobStatus, type Material } from '@tradegrid/shared';
-import { useBusiness } from './business';
+import { useBusiness, useMoney } from './business';
 import { ActivityList } from './Dashboard';
-import { COST_LABEL, clock, dayAndTime, hoursLabel, initials, money, STATUS_LABEL, toCents } from './format';
+import { COST_LABEL, clock, dayAndTime, hoursLabel, initials, STATUS_LABEL, toCents } from './format';
 import { api, useAction, useApi } from './session';
 import { Avatar, ConfirmDialog, Dialog, EmptyState, FormError, Loaded, PageHeader, Panel, PreviewTag, PriorityTag, SampleTag, StatusTag, TextArea, TextField, toast } from './ui';
 
@@ -73,26 +73,26 @@ function OverviewTab({ data: { job, team } }: { data: JobDetail }) {
 }
 
 function Materials({ data, reload }: Props) {
-  const { owner, manager, currency, path } = useBusiness();
+  const { owner, manager, path } = useBusiness();
   const [editing, setEditing] = useState<Material | 'new' | null>(null);
   const [removing, setRemoving] = useState<Material | null>(null);
   const { busy, error, run } = useAction();
   const { materials, job } = data;
   const remove = (m: Material) => void run(async () => { await api(path(`/jobs/${job.id}/materials/${m.id}`), {}, 'DELETE'); toast('Material removed'); setRemoving(null); reload(); });
-  // Costs keep the currency they were entered in, even if the business changes its own later.
-  const shown = data.costs?.find(k => k.category === 'material')?.currency ?? currency;
+  const { show, total } = useMoney(materials);
+  const wide = owner ? 'hidden sm:table-cell' : ''; // on a phone the owner reads quantity and unit cost under the name, so the buttons stay in reach
   return <Panel title="Materials" flush action={<button type="button" className="button-quiet" onClick={() => setEditing('new')}>Add material</button>}>
     {!materials.length ? <EmptyState icon={Package} title="No materials listed">Add what this job needs, or what was used.</EmptyState>
-      : <div className="overflow-x-auto"><table className="table"><thead><tr><th>Material</th><th className="num">Quantity</th>{owner && <><th className="num">Unit cost</th><th className="num">Total</th></>}<th><span className="sr-only">Actions</span></th></tr></thead><tbody>{materials.map(m => <tr key={m.id}><td className="font-medium">{m.name}</td><td className="num">{m.quantity}</td>{owner && <><td className="num">{m.unit_cents == null ? 'Not set' : money(m.unit_cents, shown)}</td><td className="num">{money(m.amount_cents!, shown)}</td></>}
+      : <div className="overflow-x-auto"><table className="table"><thead><tr><th>Material</th><th className={`num ${wide}`}>Quantity</th>{owner && <><th className={`num ${wide}`}>Unit cost</th><th className="num">Total</th></>}<th><span className="sr-only">Actions</span></th></tr></thead><tbody>{materials.map(m => <tr key={m.id}><td className="font-medium">{m.name}{owner && <span className="block font-normal text-slate-600 sm:hidden">{m.quantity}{m.unit_cents != null && ` × ${show(m.unit_cents, m.currency)}`}</span>}</td><td className={`num ${wide}`}>{m.quantity}</td>{owner && <><td className={`num ${wide}`}>{m.unit_cents == null ? 'Not set' : show(m.unit_cents, m.currency)}</td><td className="num">{show(m.amount_cents!, m.currency)}</td></>}
         <td><div className="-my-2 flex justify-end"><button type="button" className="icon-button" aria-label={`Edit ${m.name}`} onClick={() => setEditing(m)}><Pencil size={16} aria-hidden /></button>{manager && <button type="button" className="icon-button" aria-label={`Remove ${m.name}`} onClick={() => setRemoving(m)}><Trash2 size={16} aria-hidden /></button>}</div></td></tr>)}</tbody>
-        {owner && <tfoot><tr><td colSpan={3} className="font-semibold">Total materials</td><td className="num font-semibold">{money(materials.reduce((n, m) => n + m.amount_cents!, 0), shown)}</td><td /></tr></tfoot>}</table></div>}
+        {owner && <tfoot><tr><td className="font-semibold">Total materials</td><td colSpan={2} className={wide} /><td className="num font-semibold">{total}</td><td /></tr></tfoot>}</table></div>}
     {!owner && <p className="px-5 py-3 text-sm text-slate-600">Prices are visible only to the owner.</p>}
     {editing && <MaterialDialog jobId={job.id} material={editing === 'new' ? null : editing} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); reload(); }} />}
     {removing && <ConfirmDialog title="Remove this material?" action="Remove material" danger busy={busy} error={error} onConfirm={() => remove(removing)} onClose={() => setRemoving(null)}><p>{removing.name} and its cost will be deleted from this job.</p></ConfirmDialog>}
   </Panel>;
 }
 function MaterialDialog({ jobId, material, onClose, onSaved }: { jobId: string; material: Material | null; onClose: () => void; onSaved: () => void }) {
-  const { owner, path } = useBusiness();
+  const { owner, currency, path } = useBusiness();
   const [name, setName] = useState(material?.name ?? '');
   const [quantity, setQuantity] = useState(String(material?.quantity ?? 1));
   const [unit, setUnit] = useState(material?.unit_cents == null ? '' : (material.unit_cents / 100).toFixed(2));
@@ -106,7 +106,7 @@ function MaterialDialog({ jobId, material, onClose, onSaved }: { jobId: string; 
   }); };
   const at = (f: string) => error?.field === f && error.message;
   return <Dialog title={material ? 'Edit material' : 'Add material'} onClose={onClose}><form noValidate className="mt-3 space-y-4" onSubmit={submit}><TextField label="Material" value={name} maxLength={120} error={at('name')} onChange={e => setName(e.target.value)} />
-    <div className="grid grid-cols-2 gap-4"><TextField label="Quantity" type="number" min={0} step="any" inputMode="decimal" value={quantity} error={at('quantity')} onChange={e => setQuantity(e.target.value)} />{owner && <TextField label="Unit cost" optional inputMode="decimal" value={unit} error={at('unitCents')} onChange={e => setUnit(e.target.value)} />}</div>
+    <div className="grid gap-4 sm:grid-cols-2"><TextField label="Quantity" type="number" min={0} step="any" inputMode="decimal" value={quantity} error={at('quantity')} onChange={e => setQuantity(e.target.value)} />{owner && <TextField label={`Unit cost (${material?.currency ?? currency})`} optional inputMode="decimal" value={unit} error={at('unitCents')} onChange={e => setUnit(e.target.value)} />}</div>
     <FormError error={error} /><button className="button" disabled={busy}>{busy ? 'Saving…' : material ? 'Save changes' : 'Add material'}</button></form></Dialog>;
 }
 
@@ -124,10 +124,10 @@ function Notes({ data: { notes, job }, reload }: Props) {
 }
 
 function Costs({ data }: { data: JobDetail }) {
-  const { currency } = useBusiness();
   const costs = data.costs ?? [];
+  const { show, total } = useMoney(costs);
   const totals = Object.entries(COST_LABEL).map(([id, label]) => ({ label, items: costs.filter(k => k.category === id) })).filter(t => t.items.length);
   return <Panel title="Job costs" flush action={<Link className="button-quiet" to={`/app/expenses?add=1&job=${data.job.id}`}>Add expense</Link>}>{!totals.length ? <EmptyState icon={Package} title="No costs recorded">Materials with a unit cost and expenses you add are totalled here.</EmptyState>
-    : <table className="table"><thead><tr><th>Cost</th><th className="num">Amount</th></tr></thead><tbody>{totals.flatMap(t => t.items.map(k => <tr key={k.id}><td><span className="font-medium">{k.description ?? t.label}</span><span className="block text-slate-600">{t.label}</span></td><td className="num">{money(k.amount_cents, k.currency)}</td></tr>))}</tbody><tfoot><tr><td className="font-semibold">Total</td><td className="num font-semibold">{[...new Set(costs.map(k => k.currency))].map(cur => money(costs.filter(k => k.currency === cur).reduce((n, k) => n + k.amount_cents, 0), cur || currency)).join(' + ')}</td></tr></tfoot></table>}
+    : <table className="table"><thead><tr><th>Cost</th><th className="num">Amount</th></tr></thead><tbody>{totals.flatMap(t => t.items.map(k => <tr key={k.id}><td><span className="font-medium">{k.description ?? t.label}</span><span className="block text-slate-600">{t.label}</span></td><td className="num">{show(k.amount_cents, k.currency)}</td></tr>))}</tbody><tfoot><tr><td className="font-semibold">Total</td><td className="num font-semibold">{total}</td></tr></tfoot></table>}
     <p className="px-5 py-3 text-sm text-slate-600">Only you, the owner, can see costs.</p></Panel>;
 }

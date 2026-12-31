@@ -95,8 +95,8 @@ export interface JobRow {
 }
 export interface TeamMember { id: string; user_id: string; name: string; role: Role; open_jobs: number; today_jobs: number }
 export interface Activity { at: string; actor: string | null; action: string; status: JobStatus | null; note: string | null; entity: 'job' | 'customer' | 'workspace'; entity_id: string | null; label: string | null }
-/** unit_cents and amount_cents are present for owners only. */
-export interface Material { id: string; name: string; quantity: number; unit_cents?: number | null; amount_cents?: number }
+/** unit_cents, amount_cents and currency are present for owners only. The currency is the one the price was entered in. */
+export interface Material { id: string; name: string; quantity: number; unit_cents?: number | null; amount_cents?: number; currency?: string }
 export interface Expense { id: string; job_id: string; job_title: string; category: CostCategory; description: string | null; amount_cents: number; currency: string; created_at: string; sample: number }
 export interface JobDetail {
   job: JobRow & { description: string | null; address_id: string | null; estimated_labor_minutes: number | null; total_labor_minutes: number; version: number; created_at: string; updated_at: string; customer_email: string | null; customer_phone: string | null };

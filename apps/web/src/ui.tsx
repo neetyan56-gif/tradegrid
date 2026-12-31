@@ -95,7 +95,7 @@ export function Pagination({ page, pageSize, total, onPage }: { page: number; pa
     <div className="flex gap-2"><button className="button-quiet" disabled={page <= 1} onClick={() => onPage(page - 1)}><ChevronLeft size={16} aria-hidden />Previous</button><button className="button-quiet" disabled={page >= last} onClick={() => onPage(page + 1)}>Next<ChevronRight size={16} aria-hidden /></button></div></nav>;
 }
 export function Segments<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: readonly (readonly [T, string])[]; onChange: (value: T) => void }) {
-  return <div role="group" aria-label={label} className="flex w-fit max-w-full overflow-x-auto rounded-md border border-slate-300 bg-white p-0.5">{options.map(([id, text]) => <button key={id} type="button" aria-pressed={value === id} className={`min-h-9 cursor-pointer rounded px-3 text-sm font-medium whitespace-nowrap ${value === id ? 'bg-midnight text-white' : 'text-slate-700 hover:bg-slate-100'}`} onClick={() => onChange(id)}>{text}</button>)}</div>;
+  return <div role="group" aria-label={label} className="flex w-fit max-w-full overflow-x-auto rounded-md border border-slate-300 bg-white p-0.5">{options.map(([id, text]) => <button key={id} type="button" aria-pressed={value === id} className={`min-h-9 cursor-pointer rounded px-2 text-sm sm:px-3 font-medium whitespace-nowrap ${value === id ? 'bg-midnight text-white' : 'text-slate-700 hover:bg-slate-100'}`} onClick={() => onChange(id)}>{text}</button>)}</div>;
 }
 
 /* Status indicators always carry their name, never colour alone */
