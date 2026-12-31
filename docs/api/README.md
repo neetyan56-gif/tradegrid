@@ -7,7 +7,7 @@ Base path `/api/v1`. JSON in and out; errors are `{ "error": "message" }`. State
 | GET `/health` | Public | Service status |
 | GET `/catalog` | Public | Trades, plans, features, entitlements, trade defaults, current AI rates |
 | GET `/auth/session` | Public | Sign-in mode, current user and their workspaces |
-| GET `/auth/login` | Public, `oidc` mode | Redirect to the provider (`?signup=1` for registration) |
+| GET `/auth/login` | Public, `oidc` mode | Redirect to the provider (`?signup=1` for registration, `?retry=1` to make it ask for the login again). Failures return to `/login?error=<code>&ref=<reference>` |
 | GET `/auth/callback` | Public, `oidc` mode | Provider return; starts a session |
 | POST `/auth/logout` | Public | Revoke the session; returns `redirectTo` |
 | GET `/auth/demo/accounts` | `demo` mode on localhost | List synthetic accounts |

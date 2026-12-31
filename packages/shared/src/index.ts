@@ -7,6 +7,13 @@ export interface AiRate { feature_id: string; credits_per_unit: number; unit: 'a
 export interface Catalog { trades: Trade[]; plans: Plan[]; features: Feature[]; planFeatures: PlanFeature[]; tradeFeatures: TradeFeature[]; rates: AiRate[] }
 
 export type AuthMode = 'demo' | 'oidc' | 'unconfigured';
+/** Why a sign-in stopped. Shown as /login?error=…, so each value must be safe to read aloud. */
+export type SignInErrorCode =
+  | 'unconfigured' | 'issuer_invalid' | 'provider_unavailable' | 'rate_limited' // before the provider's page
+  | 'refused' | 'state_missing' | 'state_mismatch' | 'code_missing' // the provider's answer
+  | 'client_invalid' | 'token_exchange' | 'token_invalid' // checking it with the provider
+  | 'unverified' | 'disabled' | 'email_in_use' | 'storage' | 'session' // the TradeGrid account
+  | 'no_session' | 'signed_out' | 'failed'; // back in the browser
 export type Role = 'owner' | 'manager' | 'employee';
 export interface SessionInfo {
   mode: AuthMode;

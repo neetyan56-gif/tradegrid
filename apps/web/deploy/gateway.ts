@@ -10,6 +10,14 @@ function credentials(header: string | null) {
   } catch { return null; }
 }
 
+// Everything the app loads is its own, so anything injected or framing the login page is refused.
+const PAGE_HEADERS = {
+  'Content-Security-Policy': "default-src 'self'; font-src 'self' data:; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
+  'X-Content-Type-Options': 'nosniff',
+  'X-Frame-Options': 'DENY',
+  'Referrer-Policy': 'no-referrer',
+};
+
 const digest = async (value: string) => new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value))).join();
 
 /**
@@ -30,7 +38,12 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, next }) => {
     return text('Password required. Reload and enter the username tradegrid with the shared site password. This is not your TradeGrid or Auth0 login.', 401, { 'WWW-Authenticate': 'Basic realm="TradeGrid", charset="UTF-8"' });
   }
   const { pathname } = url;
-  if (pathname !== '/api' && !pathname.startsWith('/api/')) return next();
+  if (pathname !== '/api' && !pathname.startsWith('/api/')) {
+    const page = await next();
+    const res = new Response(page.body, page);
+    for (const [name, value] of Object.entries(PAGE_HEADERS)) res.headers.set(name, value);
+    return res;
+  }
   const headers = new Headers(request.headers);
   headers.delete('Authorization');
   // Sign-in answers with redirects and cookies that must reach the browser, not be followed here.

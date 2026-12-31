@@ -103,29 +103,17 @@ Run from the repository root on your own computer, after `pnpm install`. Do not 
    pnpm -C apps/api exec wrangler secret put OIDC_CLIENT_SECRET --env staging
    ```
 
-6. Sign in as a test user, complete onboarding, reload, log out, and log in again.
+6. In the application's **Connections** tab, switch on the database. In **Credentials**, the authentication method must be **Client Secret (Post)**.
+7. Run `pnpm staging:check`. Every line should say `ok`.
+8. Sign in as a test user, complete onboarding, reload, log out, and log in again.
 
-## When sign-in fails
-
-There are two separate logins. The browser's pop-up wants the username `tradegrid` and the shared site password. The Auth0 page wants the test user's email and password. A wrong password on the Auth0 page is reported by Auth0 and never reaches TradeGrid.
-
-Watch the API while you try. Opening the login page alone should already show a `GET /api/v1/auth/session` line. If nothing appears, the browser has not got past the site password, or the command is watching the wrong Worker; `--env staging` is required.
+## Check or troubleshoot sign-in
 
 ```bash
-pnpm -C apps/api exec wrangler tail --env staging
+pnpm staging:check
 ```
 
-| Login page address ends with | Log says `Sign-in failed:` | What to do |
-|---|---|---|
-| `error=misconfigured` | `OIDC_ISSUER differs…` or `not a full https:// address` | Set `OIDC_ISSUER` again: `https://`, the tenant's address, final slash |
-| `error=misconfigured` | `token exchange returned 401 invalid_client` (or `access_denied`, `unauthorized_client`) | Set `OIDC_CLIENT_ID` and `OIDC_CLIENT_SECRET` again, both from the same Auth0 application |
-| `error=unavailable` | `provider discovery returned …` | Check the tenant address in `OIDC_ISSUER`, then Auth0's status |
-| `error=refused` | `provider answered …` | See Auth0's **Monitoring > Logs** for the reason |
-| `error=expired` | `sign-in cookie missing` or `state does not match…` | Start again from the login page in one tab |
-| `error=no_session` | nothing | The browser blocked the session cookie; allow cookies for the site |
-| `error=unverified` | nothing | Mark the test user's email as verified in Auth0 |
-
-An error on Auth0's own page, such as a callback URL mismatch, also never reaches TradeGrid. The log never contains passwords, codes, tokens or email addresses.
+This asks for the shared site password and tests everything up to the point where a person types their Auth0 password, including whether Auth0 accepts the stored client ID and secret. It changes nothing and prints no secrets. For every error code and what to do, see [authentication troubleshooting](authentication-troubleshooting.md).
 
 ## Later deployments
 

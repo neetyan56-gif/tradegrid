@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Navigate } from 'react-router-dom';
 import { fitsTeam, isEntitled, recommendPlan, type Catalog, type OnboardingInput } from '@tradegrid/shared';
 import SetupLayout from './SetupLayout';
-import { api, signOut, useSession } from './session';
+import { api, SignOutButton, useSession } from './session';
 import { priceLabel, useCatalog } from './useCatalog';
 import { FEATURE_TEXT, TRADE_ICONS, TRADE_REASONS } from './trades';
 
@@ -20,10 +20,12 @@ type Draft = { step: number; input: OnboardingInput };
 const EMPTY: Draft = { step: 2, input: { name: '', tradeId: '', serviceArea: '', timezone: localZone, currency: 'CAD', teamSize: 1, monthlyJobs: 10, planId: '', featureIds: [] } };
 
 export default function Onboarding() {
-  const { session, refresh } = useSession();
+  const { session, error: sessionError, refresh } = useSession();
   const { catalog, error: catalogError } = useCatalog();
   const storageKey = `tg-onboarding-${session!.user!.id}`;
-  const [{ step, input }, setDraft] = useState<Draft>(() => { try { return JSON.parse(sessionStorage.getItem(storageKey)!) ?? EMPTY; } catch { return EMPTY; } });
+  const [{ step, input }, setDraft] = useState<Draft>(() => {
+    try { const saved = JSON.parse(sessionStorage.getItem(storageKey)!) as Draft | null; return saved?.input && HEADINGS[saved.step] ? saved : EMPTY; } catch { return EMPTY; }
+  });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const heading = useRef<HTMLHeadingElement>(null);
@@ -46,18 +48,18 @@ export default function Onboarding() {
     setBusy(true); setError('');
     try { await api('/workspaces', { ...input, planId: plan!.id, featureIds: included }); }
     catch (err) {
-      // 409: an earlier submit already created the business, so carry on to it.
-      if ((err as { status?: number }).status !== 409) { setError((err as Error).message); setBusy(false); return; }
+      // 409: an earlier submit already created the business, so carry on to it. 401: signed out, and the refresh below leads to login.
+      if (![401, 409].includes((err as { status?: number }).status ?? 0)) { setError((err as Error).message); setBusy(false); return; }
     }
     await refresh();
     setBusy(false);
   }
 
   return <SetupLayout step={step}>
-    <div className="flex items-center justify-between gap-4 text-sm text-slate-600"><span>Signed in as {session!.user!.displayName}</span><button className="link" onClick={() => void signOut()}>Log out</button></div>
+    <div className="flex items-center justify-between gap-4 text-sm text-slate-600"><span>Signed in as {session!.user!.displayName}</span><SignOutButton className="link" /></div>
     <h1 ref={heading} tabIndex={-1} className="mt-6 text-3xl font-bold outline-none">{title}</h1>
     <p className="mt-2 text-slate-600">{intro}</p>
-    {(error || catalogError) && <p role="alert" className="notice-error mt-5">{error || catalogError}</p>}
+    {(error || catalogError || sessionError) && <p role="alert" className="notice-error mt-5">{error || catalogError || sessionError}</p>}
     {!catalog ? !catalogError && <p role="status" className="mt-6">Loading…</p> : <form onSubmit={e => void next(e)} className="mt-6">
       {step === 2 && <TradeStep catalog={catalog} input={input} set={set} />}
       {step === 3 && <div className="grid max-w-xl gap-5">

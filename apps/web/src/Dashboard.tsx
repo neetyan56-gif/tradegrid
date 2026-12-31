@@ -4,7 +4,7 @@ import { api, useSession } from './session';
 import { TRADE_ICONS } from './trades';
 
 export default function Dashboard() {
-  const { session } = useSession();
+  const { session, refresh } = useSession();
   // shortcut: opens the oldest workspace, add a switcher when invitations let people join several
   const { id, role } = session!.workspaces[0]!;
   const [data, setData] = useState<DashboardData | null>(null);
@@ -12,13 +12,14 @@ export default function Dashboard() {
   const [error, setError] = useState('');
   useEffect(() => {
     let active = true;
-    const fail = (e: unknown) => { if (active) setError((e as Error).message); };
+    // 401 means the session ended: refreshing it sends the person to login instead of leaving a dead page.
+    const fail = (e: unknown) => { if (active) { if ((e as { status?: number }).status === 401) void refresh(); setError((e as Error).message); } };
     api<DashboardData>(`/workspaces/${id}/dashboard`).then(d => { if (active) setData(d); }, fail);
     if (role === 'owner') api<Financials>(`/workspaces/${id}/financials`).then(f => { if (active) setFinancials(f); }, fail);
     return () => { active = false; };
-  }, [id, role]);
+  }, [id, role, refresh]);
 
-  if (error) return <p role="alert" className="notice-error">{error}</p>;
+  if (error) return <div role="alert" className="notice-error"><p>{error}</p><button className="link mt-3" onClick={() => window.location.reload()}>Try again</button></div>;
   if (!data) return <p role="status">Loading your dashboard…</p>;
   const { workspace, subscription, credits, features } = data;
   const Icon = Object.entries(TRADE_ICONS).find(([trade]) => trade === workspace.trade_name.toLowerCase())?.[1];

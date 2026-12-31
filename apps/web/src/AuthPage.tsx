@@ -1,23 +1,49 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link, Navigate, useSearchParams } from 'react-router-dom';
-import type { DemoAccount } from '@tradegrid/shared';
+import type { DemoAccount, SignInErrorCode } from '@tradegrid/shared';
 import SetupLayout from './SetupLayout';
 import { api, useSession } from './session';
 
-const ERRORS: Record<string, string> = {
-  failed: 'Sign-in did not complete. Please try again.',
-  unavailable: 'The sign-in service did not respond. Wait a moment, then try again.',
-  misconfigured: 'Sign-in is set up incorrectly on our side. Changing your password will not help. Please tell the TradeGrid team.',
-  expired: 'That sign-in expired or was started in another tab. Start again from this page.',
-  refused: 'The sign-in provider did not allow this login.',
-  no_session: 'You signed in, but your browser did not keep the session. Allow cookies for this site, then try again.',
-  signed_out: 'You are not signed in. Log in to continue.',
-  unverified: 'Verify your email address with the sign-in provider, then try again.',
-  disabled: 'This account is disabled.',
-  email_in_use: 'That email already belongs to a TradeGrid account. Sign in the way you did originally.',
-  rate_limited: 'Too many sign-in attempts. Wait a minute, then try again.',
+const SETUP = 'Sign-in is set up incorrectly on our side. Changing your password will not help. Please tell the TradeGrid team.';
+const AGAIN = 'Sign-in could not be completed. Please try again.';
+const ERRORS: Record<SignInErrorCode, string> = {
   unconfigured: 'Sign-in is not set up yet.',
+  issuer_invalid: SETUP,
+  client_invalid: SETUP,
+  provider_unavailable: 'The sign-in service did not respond. Wait a moment, then try again.',
+  rate_limited: 'Too many sign-in attempts. Wait a minute, then try again.',
+  refused: 'The sign-in service did not allow this login.',
+  state_missing: 'That sign-in expired or was already used. Start again from this page. If it keeps happening, allow cookies for this site.',
+  state_mismatch: 'That sign-in did not match this browser. Start again from this page.',
+  code_missing: AGAIN,
+  token_exchange: AGAIN,
+  token_invalid: AGAIN,
+  failed: AGAIN,
+  unverified: 'Your email address is not verified yet. Verify it with the sign-in service, then try again.',
+  disabled: 'This account is disabled.',
+  email_in_use: 'That email already belongs to a TradeGrid account with a different sign-in. Use the one you signed up with.',
+  storage: 'Your login was accepted, but TradeGrid could not load your account. Please try again.',
+  session: 'Your login was accepted, but TradeGrid could not start your session. Please try again.',
+  no_session: 'You signed in, but your browser did not keep the session. Allow cookies for this site, then try again.',
+  signed_out: 'You are not logged in. Log in to continue.',
 };
+const STAGING = import.meta.env.MODE === 'staging';
+
+/** A link, not a fetch: the browser itself must travel to the provider and back. */
+function ProviderButton({ register, retry }: { register: boolean; retry: boolean }) {
+  const [leaving, setLeaving] = useState(false);
+  useEffect(() => {
+    if (!leaving) return;
+    const reset = () => setLeaving(false);
+    const timer = setTimeout(reset, 10_000); // the page never left, so let them try again
+    window.addEventListener('pageshow', reset); // came back with the Back button
+    return () => { clearTimeout(timer); window.removeEventListener('pageshow', reset); };
+  }, [leaving]);
+  const query = new URLSearchParams({ ...(register && { signup: '1' }), ...(retry && { retry: '1' }) }).toString();
+  return <><a className="btn mt-6 aria-disabled:cursor-progress aria-disabled:opacity-60" aria-disabled={leaving} href={`/api/v1/auth/login${query && `?${query}`}`} onClick={e => { if (leaving) e.preventDefault(); else setLeaving(true); }}>
+    {leaving ? 'Opening secure login…' : retry ? 'Try logging in again' : register ? 'Continue to sign up' : 'Continue to log in'}</a>
+    <p role="status" className="sr-only">{leaving ? 'Opening secure login' : ''}</p></>;
+}
 
 export default function AuthPage({ register = false }: { register?: boolean }) {
   const { session, error: sessionError, refresh } = useSession();
@@ -39,15 +65,22 @@ export default function AuthPage({ register = false }: { register?: boolean }) {
   }
   const code = params.get('error');
   // Wait for the session first: a finished sign-in passes through here on its way to the dashboard.
-  const message = error || sessionError || (session && code && (Object.hasOwn(ERRORS, code) ? ERRORS[code] : ERRORS.failed));
+  const failure = session && code ? (Object.hasOwn(ERRORS, code) ? code as SignInErrorCode : 'failed') : null;
+  const message = error || sessionError || (failure && ERRORS[failure]);
+  const ref = /^[0-9a-f]{8}$/.exec(params.get('ref') ?? '')?.[0];
 
   return <SetupLayout step={register ? 1 : undefined}><div className="max-w-md">
     <h1 className="text-3xl font-bold">{register ? 'Create your account' : 'Log in'}</h1>
     <p className="mt-2 text-slate-600">{register ? 'Then we’ll set TradeGrid up for your trade. It takes a few minutes.' : 'Welcome back to TradeGrid.'}</p>
-    {message && <p role="alert" className="notice-error mt-5">{message}</p>}
+    {message && <div role="alert" className="notice-error mt-5"><p>{message}</p>{failure && ref && <p className="mt-2 text-xs">Support code: {failure} · {ref}</p>}</div>}
+    {!session && sessionError && <button className="btn mt-6" onClick={() => void refresh()}>Try again</button>}
     {!session && !sessionError && <p role="status" className="mt-6">Loading…</p>}
 
-    {session?.mode === 'oidc' && <a className="btn mt-6" href={`/api/v1/auth/login${register ? '?signup=1' : ''}`}>{register ? 'Continue to sign up' : 'Continue to log in'}</a>}
+    {session?.mode === 'oidc' && <>
+      {STAGING && <p className="notice mt-6">{register ? 'New sign-ups are switched off on staging. Log in with a test account instead.' : <>This is your <strong>TradeGrid account</strong> login. It is separate from the staging password you entered to open this site.</>}</p>}
+      <ProviderButton register={register} retry={!!failure && failure !== 'signed_out'} />
+      <p className="mt-3 text-sm text-slate-600">You’ll enter your email and password on our secure login page, then come straight back.</p>
+    </>}
     {session?.mode === 'unconfigured' && <p className="notice mt-6">Account sign-in is not available yet.</p>}
 
     {demo && <>

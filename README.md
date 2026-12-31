@@ -12,8 +12,8 @@ pnpm db:check
 pnpm dev
 ```
 
-Open http://localhost:5173/app. API: http://localhost:8787/api/v1/health and /api/v1/catalog. Vite proxies /api to the Worker during local development. Stop with Ctrl+C. In a separate terminal: `pnpm typecheck`, `pnpm test`, `pnpm build`.
+Open http://localhost:5173/app. API: http://localhost:8787/api/v1/health and /api/v1/catalog. Vite proxies /api to the Worker during local development. Stop with Ctrl+C. In a separate terminal: `pnpm typecheck`, `pnpm test`, `pnpm build`. Browser tests: [tests/e2e](tests/e2e/README.md).
 
 Sign-in runs in a localhost-only demo mode: choose **Create an account**, enter a made-up name and follow the steps. To use a managed provider instead, see [authentication](docs/architecture/authentication.md).
 
-Staging and production have their own settings; see [staging deployment](docs/deployment/staging.md). Nothing has been deployed yet. No real customers, payments, receptionist or Live Vision yet. Migration 0001 is unchanged and 0002 stays reserved for the planned security/privacy work. See [Mission 03.02](docs/missions/03.02.md) and the [API reference](docs/api/README.md).
+Staging and production have their own settings; see [staging deployment](docs/deployment/staging.md). No real customers, payments, receptionist or Live Vision yet. Migration 0001 is unchanged and 0002 stays reserved for the planned security/privacy work. See [Mission 03.02](docs/missions/03.02.md) and the [API reference](docs/api/README.md).

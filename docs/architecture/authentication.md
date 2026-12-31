@@ -2,6 +2,8 @@
 
 The Worker is an OpenID Connect client (authorization code flow with PKCE). The provider holds passwords, email verification and MFA; TradeGrid never sees a password. No provider SDK is installed.
 
+The protocol steps are in `apps/api/src/oidc.ts`; routes, cookies and sessions are in `apps/api/src/auth.ts`.
+
 After sign-in the Worker verifies the ID token (signature, issuer, audience, expiry, nonce), maps `issuer + subject` to `auth_identities`, and starts its own 7-day session. The browser gets a random token in an HttpOnly, SameSite=Lax cookie; `sessions` stores only its SHA-256 hash. Unverified emails are refused, and accounts are never linked by matching email.
 
 | `AUTH_MODE` | Behaviour |
@@ -18,6 +20,30 @@ Sessions are tied to the mode that created them, so a demo session is never vali
 - **`/auth/login` and `/auth/callback`** allow 30 requests a minute per IP address (15 sign-ins) through Cloudflare's rate limiting binding. Counts are approximate and kept per Cloudflare location, so this limits abuse but is not an exact quota.
 - **Before launch:** Cloudflare's binding page states no price or plan limits. Confirm it on the account's Free plan at the first staging deployment. Limits for signed-in endpoints are not set; onboarding is capped at one business per account.
 
+## Protections
+
+| Risk | What stops it |
+|---|---|
+| Forged or replayed callback | One cookie per attempt, used once, 10 minutes, holding state, nonce and PKCE verifier; the provider's issuer is checked when sent |
+| Session theft by script | `HttpOnly` cookie, and a Content Security Policy that allows only TradeGrid's own files |
+| Session theft in transit or from a sibling address | `Secure` and the `__Host-` name prefix, which ties the cookie to one address |
+| Session fixation | Every login gets a new random token |
+| Cross-site requests | `SameSite=Lax`, and every state-changing request must carry TradeGrid's own `Origin` |
+| Fake login frames | `X-Frame-Options: DENY` and `frame-ancestors 'none'` |
+| Open redirects | Redirects go only to `APP_ORIGIN` or the provider's published addresses; no return address is read from the URL |
+| SQL injection | Every value is a bound parameter |
+| Account takeover by email | Accounts are matched on issuer and subject, never on email |
+| Seeing another business | Every workspace query is scoped by a membership check; outsiders get 404 |
+| Private data in logs | Only fixed codes, table names and a random reference are logged |
+
+## Known gaps, for the security mission
+
+- Old rows in `sessions` are never deleted. They cannot be used after 7 days.
+- There is no "log out everywhere", and logging in again does not end the session it replaces.
+- Limits for signed-in endpoints are not set. Onboarding is capped at one business per account.
+- The app does not require MFA; switch it on in Auth0 if wanted, with no code change.
+- Someone who signs up at the provider gets a TradeGrid account at first login. On staging this is prevented by turning off sign-ups in Auth0.
+
 ## Connecting Auth0 (conditionally approved, free plan only)
 
 1. Create a free tenant and a **Regular Web Application**.
@@ -25,4 +51,4 @@ Sessions are tied to the mode that created them, so a demo session is never vali
 3. Copy `apps/api/.dev.vars.example` to `apps/api/.dev.vars` and fill it in on your own computer.
 4. Run `pnpm dev:oidc`. (`pnpm dev` always uses demo sign-in.) For staging, see [staging deployment](../deployment/staging.md).
 
-Any provider with standard OIDC discovery, RS256 tokens and an `email_verified` claim should work the same way. Sign-in with a live provider has not been tested yet.
+Any provider with standard OIDC discovery, RS256 tokens and an `email_verified` claim should work the same way. Automated tests use a stand-in provider; a live Auth0 login is still to be confirmed by the founder.

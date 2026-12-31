@@ -10,3 +10,5 @@ dist/
 !.dev.vars.example
 *.log
 *.tsbuildinfo
+test-results/
+playwright-report/

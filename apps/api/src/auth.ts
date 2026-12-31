@@ -1,13 +1,13 @@
 import { Hono, type Context } from 'hono';
 import { createMiddleware } from 'hono/factory';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
-import { verifyWithJwks } from 'hono/jwt';
 import { drizzle } from 'drizzle-orm/d1';
 import { sql } from 'drizzle-orm';
 import { z } from 'zod';
-import type { AuthMode, DemoAccount, SessionInfo } from '@tradegrid/shared';
+import type { AuthMode, DemoAccount, SessionInfo, SignInErrorCode } from '@tradegrid/shared';
 import type { Env } from './env';
 import { batch } from './batch';
+import { discover, exchangeCode, PROVIDER_KEYS, providerCode, providerFrom, sameIssuer, SignInError, verifyIdToken, type Claims } from './oidc';
 
 const DEMO_ISSUER = 'tradegrid-demo';
 const SESSION_DAYS = 7;
@@ -19,12 +19,12 @@ const isLocal = (url: string) => ['localhost', '127.0.0.1'].includes(new URL(url
  * The managed provider needs all its values, the rate limiter, and HTTPS anywhere but localhost.
  */
 export function authMode(c: C): AuthMode {
-  const { APP_ORIGIN, AUTH_LIMITER, AUTH_MODE, OIDC_ISSUER, OIDC_CLIENT_ID, OIDC_CLIENT_SECRET } = c.env;
-  if (AUTH_MODE === 'oidc' && OIDC_ISSUER && OIDC_CLIENT_ID && OIDC_CLIENT_SECRET && AUTH_LIMITER && (secure(c) || isLocal(APP_ORIGIN))) return 'oidc';
+  const { APP_ORIGIN, AUTH_LIMITER, AUTH_MODE } = c.env;
+  if (AUTH_MODE === 'oidc' && providerFrom(c.env) && AUTH_LIMITER && (secure(c) || isLocal(APP_ORIGIN))) return 'oidc';
   if (AUTH_MODE === 'demo' && isLocal(APP_ORIGIN) && isLocal(c.req.url)) return 'demo';
   return 'unconfigured';
 }
-const issuerFor = (c: C) => ({ demo: DEMO_ISSUER, oidc: c.env.OIDC_ISSUER!, unconfigured: '' })[authMode(c)];
+const issuerFor = (c: C) => ({ demo: DEMO_ISSUER, oidc: providerFrom(c.env)?.issuer ?? '', unconfigured: '' })[authMode(c)];
 
 const base64url = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const randomToken = () => base64url(crypto.getRandomValues(new Uint8Array(32)));
@@ -35,7 +35,9 @@ const secure = (c: C) => c.env.APP_ORIGIN.startsWith('https://');
 const cookieName = (c: C, name: string) => (secure(c) ? `__Host-${name}` : name);
 const cookieOptions = (c: C, maxAge: number) => ({ httpOnly: true, secure: secure(c), sameSite: 'Lax', path: '/', maxAge }) as const;
 const SESSION = 'tg_session';
-const FLOW = 'tg_oidc_flow';
+// One short-lived cookie per attempt, named after its state, so a double click or a second tab cannot break the first.
+const FLOW = 'tg_oidc_';
+const flowCookie = (c: C, state: string) => cookieName(c, FLOW + state.slice(0, 12));
 
 async function startSession(c: C, userId: string) {
   const token = randomToken();
@@ -77,38 +79,39 @@ export const requireSameOrigin = createMiddleware<Env>(async (c, next) => {
   await next();
 });
 
-/** A sign-in failure: `code` picks the message people see, `reason` goes to the log. Neither may hold tokens, codes, secrets or emails. */
-class SignInError extends Error {
-  constructor(readonly code: 'unavailable' | 'misconfigured' | 'expired' | 'refused' | 'failed', readonly reason: string) { super(reason); }
-}
-/** Provider error codes look like "invalid_client". Anything else is untrusted text and is not logged. */
-const providerCode = (value: unknown) => (typeof value === 'string' && /^[a-z_]{1,40}$/.test(value) ? value : 'unknown');
-function signInFailed(c: C, error: unknown) {
-  const known = error instanceof SignInError;
-  console.error('Sign-in failed:', known ? error.reason : (error as Error).name);
-  return loginError(c, known ? error.code : 'failed');
-}
-
-type Discovery = { issuer: string; authorization_endpoint: string; token_endpoint: string; jwks_uri: string; end_session_endpoint?: string };
-async function discover(c: C) {
-  const issuer = c.env.OIDC_ISSUER!;
-  if (!/^https?:\/\/[^/]/.test(issuer)) throw new SignInError('misconfigured', 'OIDC_ISSUER is not a full https:// address');
-  const res = await fetch(`${issuer.replace(/\/$/, '')}/.well-known/openid-configuration`).catch(() => null);
-  if (!res?.ok) throw new SignInError('unavailable', `provider discovery returned ${res?.status ?? 'no response'}`);
-  const doc = await res.json<Discovery>();
-  if (doc.issuer !== issuer) throw new SignInError('misconfigured', 'OIDC_ISSUER differs from the provider\'s issuer; check the final slash');
-  return doc;
-}
 const callbackUrl = (c: C) => `${c.env.APP_ORIGIN}/api/v1/auth/callback`;
-const loginError = (c: C, code: string) => c.redirect(`${c.env.APP_ORIGIN}/login?error=${code}`);
+/** Ties the lines of one sign-in together in the log and to what the person sees. Random, so it reveals nothing. */
+const newRef = () => crypto.randomUUID().slice(0, 8);
+const logSignIn = (event: 'started' | 'completed' | 'failed', ref: string, detail = {}) =>
+  console[event === 'failed' ? 'error' : 'log'](JSON.stringify({ event: `sign_in_${event}`, ref, ...detail }));
+const toLogin = (c: C, code: SignInErrorCode, ref?: string) => c.redirect(`${c.env.APP_ORIGIN}/login?error=${code}${ref ? `&ref=${ref}` : ''}`);
+function signInFailed(c: C, error: unknown, ref = newRef()) {
+  const { code, reason } = error instanceof SignInError ? error : new SignInError('failed', (error as Error).name);
+  logSignIn('failed', ref, { code, reason });
+  return toLogin(c, code, ref);
+}
+/** Database errors can quote emails, so only the parts naming a table or constraint are kept. */
+async function save<T>(code: 'storage' | 'session', run: () => Promise<T>) {
+  try { return await run(); }
+  catch (error) {
+    if (error instanceof SignInError) throw error;
+    const { message, cause } = error as Error;
+    const known = /no such (?:table|column): [\w.]+|(?:UNIQUE|FOREIGN KEY|NOT NULL|CHECK) constraint failed(?:: [\w.]+)?/.exec(`${message} ${(cause as Error | undefined)?.message ?? ''}`)?.[0];
+    throw new SignInError(code, `database: ${known ?? (error as Error).name}`);
+  }
+}
 
 const auth = new Hono<Env>();
 
 // Per-IP because nobody is signed in yet; loose enough for a crew behind one address. The provider limits password guessing.
 const limitSignIn = createMiddleware<Env>(async (c, next) => {
-  if (authMode(c) !== 'oidc') return loginError(c, 'unconfigured');
+  c.header('Cache-Control', 'no-store');
+  if (authMode(c) !== 'oidc') {
+    const missing = [...PROVIDER_KEYS, 'AUTH_LIMITER' as const].filter(key => { const value = c.env[key]; return typeof value === 'string' ? !value.trim() : !value; });
+    return signInFailed(c, new SignInError('unconfigured', missing.length ? `not set: ${missing.join(', ')}` : 'AUTH_MODE is not oidc, or APP_ORIGIN is not https'));
+  }
   const { success } = await c.env.AUTH_LIMITER!.limit({ key: c.req.header('CF-Connecting-IP') ?? 'local' });
-  return success ? next() : loginError(c, 'rate_limited');
+  return success ? next() : toLogin(c, 'rate_limited');
 });
 
 auth.get('/session', async c => {
@@ -127,70 +130,83 @@ auth.post('/logout', async c => {
   let redirectTo = '/login';
   if (authMode(c) === 'oidc') {
     // Also end the provider's session, or the next person on a shared device is signed straight back in.
-    const end = await discover(c).then(d => d.end_session_endpoint, () => undefined);
-    if (end) redirectTo = `${end}?${new URLSearchParams({ client_id: c.env.OIDC_CLIENT_ID!, post_logout_redirect_uri: `${c.env.APP_ORIGIN}/login` })}`;
+    const provider = providerFrom(c.env)!;
+    const end = await discover(provider).then(d => d.end_session_endpoint, () => undefined);
+    if (end) redirectTo = `${end}?${new URLSearchParams({ client_id: provider.clientId, post_logout_redirect_uri: `${c.env.APP_ORIGIN}/login` })}`;
   }
   return c.json({ redirectTo });
 });
 
 // Managed provider: OpenID Connect authorization code flow with PKCE.
 auth.get('/login', limitSignIn, async c => {
-  let provider: Discovery;
-  try { provider = await discover(c); } catch (error) { return signInFailed(c, error); }
-  const flow = { state: randomToken(), nonce: randomToken(), verifier: randomToken() };
-  setCookie(c, cookieName(c, FLOW), JSON.stringify(flow), cookieOptions(c, 600));
-  const params = new URLSearchParams({
-    response_type: 'code', client_id: c.env.OIDC_CLIENT_ID!, redirect_uri: callbackUrl(c), scope: 'openid email profile',
-    state: flow.state, nonce: flow.nonce, code_challenge: await sha256(flow.verifier), code_challenge_method: 'S256',
-  });
-  if (c.req.query('signup')) params.set('screen_hint', 'signup'); // Auth0's hint; other providers ignore it
-  return c.redirect(`${provider.authorization_endpoint}?${params}`);
+  const ref = newRef();
+  try {
+    const provider = providerFrom(c.env)!;
+    const { authorization_endpoint } = await discover(provider);
+    const flow = { state: randomToken(), nonce: randomToken(), verifier: randomToken(), ref };
+    // Browsers send older cookies first. Keeping the last few stops abandoned attempts piling up.
+    for (const old of Object.keys(getCookie(c)).filter(name => name.startsWith(cookieName(c, FLOW))).slice(0, -3)) deleteCookie(c, old, cookieOptions(c, 0));
+    setCookie(c, flowCookie(c, flow.state), JSON.stringify(flow), cookieOptions(c, 600));
+    const params = new URLSearchParams({
+      response_type: 'code', client_id: provider.clientId, redirect_uri: callbackUrl(c), scope: 'openid email profile',
+      state: flow.state, nonce: flow.nonce, code_challenge: await sha256(flow.verifier), code_challenge_method: 'S256',
+    });
+    if (c.req.query('signup')) params.set('screen_hint', 'signup'); // Auth0's hint; other providers ignore it
+    // After a failure the provider still remembers the last person and would bounce straight back. This makes it ask again.
+    if (c.req.query('retry')) params.set('prompt', 'login');
+    logSignIn('started', ref);
+    return c.redirect(`${authorization_endpoint}?${params}`);
+  } catch (error) { return signInFailed(c, error, ref); }
 });
 
-const flowSchema = z.object({ state: z.string(), nonce: z.string(), verifier: z.string() });
-const claimsSchema = z.object({ sub: z.string().min(1), nonce: z.string(), azp: z.string().optional(), email: z.string().email(), email_verified: z.boolean(), name: z.string().optional() });
+const flowSchema = z.object({ state: z.string(), nonce: z.string(), verifier: z.string(), ref: z.string() });
+function readFlow(cookie: string | undefined) {
+  try { return flowSchema.parse(JSON.parse(cookie ?? '')); } catch { return null; }
+}
+
+/** Finds the person by provider identity, or adds them. Two callbacks at once must end with one user. */
+async function findOrCreateUser(c: C, claims: Claims, issuer: string) {
+  const db = drizzle(c.env.DB);
+  const find = () => db.get<{ id: string; disabled_at: string | null } | undefined>(sql`
+    SELECT u.id, u.disabled_at FROM auth_identities a JOIN users u ON u.id = a.user_id WHERE a.issuer = ${issuer} AND a.subject = ${claims.sub}`);
+  let known = await find();
+  if (!known) {
+    const email = claims.email.toLowerCase();
+    try { return await createUser(c, { email, name: claims.name || email.split('@')[0]!, issuer, subject: claims.sub }); }
+    catch (error) {
+      known = await find();
+      // Never link accounts on a matching email: that would let one identity take over another.
+      if (!known && await db.get(sql`SELECT 1 FROM users WHERE email_normalized = ${email}`)) throw new SignInError('email_in_use', 'a different sign-in identity already uses this email');
+      if (!known) throw error;
+    }
+  }
+  if (known.disabled_at) throw new SignInError('disabled', 'account is disabled');
+  return known.id;
+}
 
 auth.get('/callback', limitSignIn, async c => {
-  const stored = getCookie(c, cookieName(c, FLOW));
-  deleteCookie(c, cookieName(c, FLOW), cookieOptions(c, 0));
-  const code = c.req.query('code');
-  let claims: z.infer<typeof claimsSchema>;
+  const { state = '', code, error: refusal, iss } = c.req.query();
+  const cookie = /^[\w-]{43}$/.test(state) ? flowCookie(c, state) : null;
+  const flow = cookie ? readFlow(getCookie(c, cookie)) : null;
+  if (cookie) deleteCookie(c, cookie, cookieOptions(c, 0)); // each attempt is used once
+  const ref = flow?.ref ?? newRef();
   try {
-    if (c.req.query('error')) throw new SignInError('refused', `provider answered ${providerCode(c.req.query('error'))}`);
-    if (!stored) throw new SignInError('expired', 'sign-in cookie missing');
-    const flow = flowSchema.parse(JSON.parse(stored));
-    if (c.req.query('state') !== flow.state) throw new SignInError('expired', 'state does not match the sign-in cookie');
-    if (!code) throw new SignInError('failed', 'callback had no code');
-    const { token_endpoint, jwks_uri } = await discover(c);
-    const res = await fetch(token_endpoint, {
-      method: 'POST',
-      body: new URLSearchParams({ grant_type: 'authorization_code', code, redirect_uri: callbackUrl(c), client_id: c.env.OIDC_CLIENT_ID!, client_secret: c.env.OIDC_CLIENT_SECRET!, code_verifier: flow.verifier }),
-    });
-    if (!res.ok) {
-      const reason = providerCode((await res.json<{ error?: unknown } | null>().catch(() => null))?.error);
-      throw new SignInError(['invalid_client', 'unauthorized_client', 'access_denied'].includes(reason) ? 'misconfigured' : 'failed', `token exchange returned ${res.status} ${reason}`);
-    }
-    const { id_token } = z.object({ id_token: z.string() }).parse(await res.json());
-    claims = claimsSchema.parse(await verifyWithJwks(id_token, { jwks_uri, allowedAlgorithms: ['RS256'], verification: { iss: c.env.OIDC_ISSUER!, aud: c.env.OIDC_CLIENT_ID!, iat: false } }));
-    if (claims.nonce !== flow.nonce || (claims.azp && claims.azp !== c.env.OIDC_CLIENT_ID)) throw new SignInError('failed', 'token not issued for this sign-in');
-  } catch (error) {
-    return signInFailed(c, error);
-  }
-  if (!claims.email_verified) return loginError(c, 'unverified');
-  const issuer = c.env.OIDC_ISSUER!;
-  const known = await drizzle(c.env.DB).get<{ id: string; disabled_at: string | null } | undefined>(sql`
-    SELECT u.id, u.disabled_at FROM auth_identities a JOIN users u ON u.id = a.user_id WHERE a.issuer = ${issuer} AND a.subject = ${claims.sub}`);
-  if (known?.disabled_at) return loginError(c, 'disabled');
-  let userId = known?.id;
-  if (!userId) {
-    const email = claims.email.toLowerCase();
-    // Never link accounts on a matching email: that would let one identity take over another.
-    if (await drizzle(c.env.DB).get(sql`SELECT 1 FROM users WHERE email_normalized = ${email}`)) return loginError(c, 'email_in_use');
-    userId = await createUser(c, { email, name: claims.name || email.split('@')[0]!, issuer, subject: claims.sub });
-  }
-  await startSession(c, userId);
+    const provider = providerFrom(c.env)!;
+    if (refusal) throw new SignInError('refused', `provider answered ${providerCode(refusal)}`);
+    if (!flow) throw new SignInError('state_missing', 'no sign-in cookie for this attempt: expired, already used, or cookies blocked');
+    if (state !== flow.state) throw new SignInError('state_mismatch', 'state does not match the sign-in cookie');
+    if (iss && !sameIssuer(iss, provider.issuer)) throw new SignInError('state_mismatch', 'answer came from a different issuer');
+    if (!code) throw new SignInError('code_missing', 'callback had no code');
+    const doc = await discover(provider);
+    const idToken = await exchangeCode(provider, doc, { code, verifier: flow.verifier, redirectUri: callbackUrl(c) });
+    const claims = await verifyIdToken(provider, doc, idToken, flow.nonce);
+    if (!claims.email_verified) throw new SignInError('unverified', 'email is not verified at the provider');
+    const userId = await save('storage', () => findOrCreateUser(c, claims, provider.issuer));
+    await save('session', () => startSession(c, userId));
+  } catch (error) { return signInFailed(c, error, ref); }
+  logSignIn('completed', ref);
   // The login page sends a signed-in person straight on, so this message only appears if the browser dropped the session cookie.
-  return loginError(c, 'no_session');
+  return toLogin(c, 'no_session', ref);
 });
 
 // Synthetic demo: localhost only, no email, no password.

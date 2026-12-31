@@ -14,7 +14,9 @@
     "db:migrate": "pnpm --filter @tradegrid/api db:migrate",
     "db:check": "pnpm --filter @tradegrid/api db:check",
     "db:migrate:staging": "pnpm --filter @tradegrid/api db:migrate:staging",
+    "staging:check": "pnpm --filter @tradegrid/api run staging:check",
     "deploy:staging": "pnpm typecheck && pnpm test && pnpm --filter @tradegrid/api run deploy:staging && pnpm --filter @tradegrid/web run deploy:staging",
-    "test": "pnpm --filter @tradegrid/api test"
+    "test": "pnpm --filter @tradegrid/api test",
+    "test:e2e": "pnpm --filter @tradegrid/web build:staging && pnpm --filter @tradegrid/e2e test:e2e"
   }
 }

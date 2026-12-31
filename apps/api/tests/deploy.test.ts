@@ -6,7 +6,7 @@ const PASSWORD = 'a-long-made-up-test-password';
 const basic = (password: string, username = 'tradegrid') => ({ Authorization: `Basic ${btoa(`${username}:${password}`)}` });
 
 async function visit(path: string, headers: Record<string, string> = {}, SITE_PASSWORD: string | undefined = PASSWORD, host = 'tradegrid-staging.pages.dev') {
-  const api = vi.fn(async (_request: Request) => new Response(null, { status: 302, headers: { Location: 'https://idp.example/', 'Set-Cookie': 'a=b' } }));
+  const api = vi.fn(async (_request: Request) => { const res = new Response(null, { status: 302, headers: { Location: 'https://idp.example/' } }); for (const c of ['a=b; HttpOnly', 'c=; Max-Age=0']) res.headers.append('Set-Cookie', c); return res; });
   const next = vi.fn(async () => new Response('page'));
   const res = await onRequest({ request: new Request(`https://${host}${path}`, { headers }), env: { API: { fetch: api }, SITE_PASSWORD }, next } as unknown as Parameters<typeof onRequest>[0]);
   return { res, api, next };
@@ -34,6 +34,11 @@ describe('site gateway', () => {
     for (const headers of [basic(PASSWORD), basic(` ${PASSWORD} `), basic(PASSWORD, 'TradeGrid ')]) expect((await visit('/login', headers)).res.status).toBe(200);
     expect((await visit('/login', basic(PASSWORD), `${PASSWORD}\n`)).res.status).toBe(200);
   });
+  it('refuses framing and injected scripts on every page', async () => {
+    const { headers } = (await visit('/login', basic(PASSWORD))).res;
+    expect(headers.get('Content-Security-Policy')).toContain("frame-ancestors 'none'");
+    expect(headers.get('X-Frame-Options')).toBe('DENY');
+  });
   it('moves a deployment address to the main one, where sign-in works, before asking for a password', async () => {
     const { res, api, next } = await visit('/login?error=failed', {}, PASSWORD, 'abc12345.tradegrid-staging.pages.dev');
     expect([res.status, res.headers.get('Location'), res.headers.get('WWW-Authenticate')]).toEqual([302, 'https://tradegrid-staging.pages.dev/login?error=failed', null]);
@@ -46,7 +51,7 @@ describe('site gateway', () => {
     expect(sent.url).toBe('https://tradegrid-staging.pages.dev/api/v1/auth/login?signup=1');
     expect(sent.redirect).toBe('manual');
     expect(Object.fromEntries(sent.headers)).toEqual({ cookie: 'c=d', 'cf-connecting-ip': '192.0.2.1' });
-    expect([res.status, res.headers.get('Location'), res.headers.get('Set-Cookie')]).toEqual([302, 'https://idp.example/', 'a=b']);
+    expect([res.status, res.headers.get('Location'), (res.headers as unknown as { getSetCookie(): string[] }).getSetCookie()]).toEqual([302, 'https://idp.example/', ['a=b; HttpOnly', 'c=; Max-Age=0']]);
     expect(next).not.toHaveBeenCalled();
     expect(await (await visit('/apiary', basic(PASSWORD))).res.text()).toBe('page');
   });
