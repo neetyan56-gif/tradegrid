@@ -3,12 +3,12 @@ import { unstable_readConfig } from 'wrangler';
 import { onRequest } from '../../web/deploy/gateway';
 
 const PASSWORD = 'a-long-made-up-test-password';
-const basic = (password: string) => ({ Authorization: `Basic ${btoa(`tradegrid:${password}`)}` });
+const basic = (password: string, username = 'tradegrid') => ({ Authorization: `Basic ${btoa(`${username}:${password}`)}` });
 
-async function visit(path: string, headers: Record<string, string> = {}, SITE_PASSWORD: string | undefined = PASSWORD) {
+async function visit(path: string, headers: Record<string, string> = {}, SITE_PASSWORD: string | undefined = PASSWORD, host = 'tradegrid-staging.pages.dev') {
   const api = vi.fn(async (_request: Request) => new Response(null, { status: 302, headers: { Location: 'https://idp.example/', 'Set-Cookie': 'a=b' } }));
   const next = vi.fn(async () => new Response('page'));
-  const res = await onRequest({ request: new Request(`https://tradegrid-staging.pages.dev${path}`, { headers }), env: { API: { fetch: api }, SITE_PASSWORD }, next } as unknown as Parameters<typeof onRequest>[0]);
+  const res = await onRequest({ request: new Request(`https://${host}${path}`, { headers }), env: { API: { fetch: api }, SITE_PASSWORD }, next } as unknown as Parameters<typeof onRequest>[0]);
   return { res, api, next };
 }
 
@@ -22,13 +22,23 @@ describe('site gateway', () => {
     }
   });
   it('asks for the password before any page, file or API call', async () => {
-    for (const path of ['/', '/assets/index.js', '/api/v1/health']) for (const headers of [{}, basic('wrong')]) {
+    for (const path of ['/', '/assets/index.js', '/api/v1/health']) for (const headers of [{}, basic('wrong'), basic(''), basic(PASSWORD, 'admin'), basic(PASSWORD.toUpperCase()), { Authorization: 'Basic %' }, { Authorization: `Bearer ${PASSWORD}` }]) {
       const { res, api, next } = await visit(path, headers);
       expect(res.status).toBe(401);
       expect(res.headers.get('WWW-Authenticate')).toContain('Basic');
       expect(api).not.toHaveBeenCalled();
       expect(next).not.toHaveBeenCalled();
     }
+  });
+  it('accepts a pasted space or a capitalised username instead of asking again', async () => {
+    for (const headers of [basic(PASSWORD), basic(` ${PASSWORD} `), basic(PASSWORD, 'TradeGrid ')]) expect((await visit('/login', headers)).res.status).toBe(200);
+    expect((await visit('/login', basic(PASSWORD), `${PASSWORD}\n`)).res.status).toBe(200);
+  });
+  it('moves a deployment address to the main one, where sign-in works, before asking for a password', async () => {
+    const { res, api, next } = await visit('/login?error=failed', {}, PASSWORD, 'abc12345.tradegrid-staging.pages.dev');
+    expect([res.status, res.headers.get('Location'), res.headers.get('WWW-Authenticate')]).toEqual([302, 'https://tradegrid-staging.pages.dev/login?error=failed', null]);
+    expect(api).not.toHaveBeenCalled();
+    expect(next).not.toHaveBeenCalled();
   });
   it('sends only /api to the Worker, without the password, and passes redirects and cookies back', async () => {
     const { res, api, next } = await visit('/api/v1/auth/login?signup=1', { ...basic(PASSWORD), Cookie: 'c=d', 'CF-Connecting-IP': '192.0.2.1' });

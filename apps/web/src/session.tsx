@@ -40,11 +40,11 @@ function Waiting() {
 export function RequireUser() {
   const { session } = useSession();
   if (!session) return <Waiting />;
-  return session.user ? <Outlet /> : <Navigate to="/login" replace />;
+  return session.user ? <Outlet /> : <Navigate to="/login?error=signed_out" replace />;
 }
 export function RequireWorkspace() {
   const { session } = useSession();
   if (!session) return <Waiting />;
-  if (!session.user) return <Navigate to="/login" replace />;
+  if (!session.user) return <Navigate to="/login?error=signed_out" replace />;
   return session.workspaces.length ? <Outlet /> : <Navigate to="/onboarding" replace />;
 }

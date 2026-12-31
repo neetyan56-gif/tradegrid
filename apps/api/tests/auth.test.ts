@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { sign } from 'hono/jwt';
 import app from '../src/index';
 import { cookieOf, ORIGIN, register, send, setup } from './helpers';
@@ -54,9 +54,9 @@ describe('demo sessions', () => {
 describe('managed provider (OpenID Connect)', () => {
   const issuer = 'https://idp.example/';
   const oidc = () => ({ ...t.env, AUTH_MODE: 'oidc', OIDC_ISSUER: issuer, OIDC_CLIENT_ID: 'client', OIDC_CLIENT_SECRET: 'test-only', AUTH_LIMITER: { limit: async () => ({ success: true }) } });
-  afterEach(() => vi.unstubAllGlobals());
+  afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
-  async function signIn(claims: Record<string, unknown> = {}, tamper: { state?: string; foreignKey?: boolean } = {}) {
+  async function signIn(claims: Record<string, unknown> = {}, tamper: { state?: string; foreignKey?: boolean; tokenError?: object } = {}) {
     const newKey = () => crypto.subtle.generateKey({ name: 'RSASSA-PKCS1-v1_5', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' }, true, ['sign', 'verify']) as Promise<CryptoKeyPair>;
     const key = await newKey();
     const jwk = async (k: CryptoKey) => ({ ...(await crypto.subtle.exportKey('jwk', k) as JsonWebKey), kid: 'k1', alg: 'RS256' });
@@ -66,6 +66,7 @@ describe('managed provider (OpenID Connect)', () => {
       const path = new URL(String(url)).pathname;
       if (path.endsWith('openid-configuration')) return Response.json({ issuer, authorization_endpoint: `${issuer}authorize`, token_endpoint: `${issuer}token`, jwks_uri: `${issuer}jwks`, end_session_endpoint: `${issuer}logout` });
       if (path === '/jwks') return Response.json({ keys: [await jwk(key.publicKey)] });
+      if (tamper.tokenError) return Response.json(tamper.tokenError, { status: 401 });
       const now = Math.floor(Date.now() / 1000);
       return Response.json({ id_token: await sign({ iss: issuer, aud: 'client', sub: 'user-1', email: 'Owner@Example.invalid', email_verified: true, name: 'Owner', nonce, iat: now, exp: now + 60, ...claims }, signingKey as never, 'RS256') });
     });
@@ -75,11 +76,13 @@ describe('managed provider (OpenID Connect)', () => {
     nonce = params.get('nonce')!;
     return send(oidc(), `/auth/callback?code=abc&state=${tamper.state ?? params.get('state')}`, { cookie: cookieOf(start) });
   }
+  const logged = () => vi.mocked(console.error).mock.calls.map(call => call.join(' '));
+  beforeEach(() => { vi.spyOn(console, 'error').mockImplementation(() => {}); });
   const errorOf = (res: Response) => new URL(res.headers.get('location')!).searchParams.get('error');
 
   it('signs in and reuses the same user on return', async () => {
     const first = await signIn();
-    expect(first.headers.get('location')).toBe(`${ORIGIN}/app`);
+    expect(first.headers.get('location')).toBe(`${ORIGIN}/login?error=no_session`); // the page forwards anyone who has a session
     const session = async (res: Response) => (await send(oidc(), '/auth/session', { cookie: cookieOf(res) })).json() as Promise<{ user: { id: string; email: string } }>;
     const user = (await session(first)).user;
     expect(user.email).toBe('owner@example.invalid');
@@ -89,7 +92,7 @@ describe('managed provider (OpenID Connect)', () => {
     expect((await out.json() as { redirectTo: string }).redirectTo).toContain(`${issuer}logout?client_id=client`);
   });
   it('rejects bad state, nonce, audience, issuer, expiry and signature', async () => {
-    expect(errorOf(await signIn({}, { state: 'wrong' }))).toBe('failed');
+    expect(errorOf(await signIn({}, { state: 'wrong' }))).toBe('expired');
     for (const claims of [{ nonce: 'x' }, { aud: 'other' }, { iss: 'https://evil.example/' }, { exp: 1 }, { azp: 'other' }]) expect(errorOf(await signIn(claims))).toBe('failed');
     expect(errorOf(await signIn({}, { foreignKey: true }))).toBe('failed');
   });
@@ -111,7 +114,24 @@ describe('managed provider (OpenID Connect)', () => {
   });
   it('returns to the login page when the provider is unreachable', async () => {
     vi.stubGlobal('fetch', async () => { throw new Error('offline'); });
-    expect(errorOf(await send(oidc(), '/auth/login'))).toBe('failed');
+    expect(errorOf(await send(oidc(), '/auth/login'))).toBe('unavailable');
+    expect(logged()).toEqual(['Sign-in failed: provider discovery returned no response']);
+  });
+  it('says so when the issuer is wrong, instead of blaming the password', async () => {
+    vi.stubGlobal('fetch', async () => Response.json({ issuer }));
+    for (const OIDC_ISSUER of [issuer.slice(0, -1), 'idp.example']) expect(errorOf(await send({ ...oidc(), OIDC_ISSUER }, '/auth/login'))).toBe('misconfigured');
+    expect(logged()[0]).toContain('check the final slash');
+    expect(logged()[1]).toContain('not a full https:// address');
+  });
+  it('reports a wrong client secret without logging anything private', async () => {
+    expect(errorOf(await signIn({}, { tokenError: { error: 'invalid_client', error_description: 'secret test-only is wrong' } }))).toBe('misconfigured');
+    expect(errorOf(await signIn({}, { tokenError: { error: 'Owner@Example.invalid abc' } }))).toBe('failed');
+    expect(logged()).toEqual(['Sign-in failed: token exchange returned 401 invalid_client', 'Sign-in failed: token exchange returned 401 unknown']);
+  });
+  it('reports a refusal by the provider and a lost sign-in cookie', async () => {
+    expect(errorOf(await send(oidc(), '/auth/callback?error=access_denied&error_description=private'))).toBe('refused');
+    expect(errorOf(await send(oidc(), '/auth/callback?code=abc&state=x'))).toBe('expired');
+    expect(logged()).toEqual(['Sign-in failed: provider answered access_denied', 'Sign-in failed: sign-in cookie missing']);
   });
   it('limits sign-in attempts per address using the configured limiter', async () => {
     const env = { ...oidc(), AUTH_LIMITER: t.limiter };
@@ -121,6 +141,6 @@ describe('managed provider (OpenID Connect)', () => {
     for (let i = 0; i < 62; i++) results.push(await attempt('192.0.2.1'));
     expect(results.slice(0, 30)).not.toContain('rate_limited');
     expect(results).toContain('rate_limited');
-    expect(await attempt('192.0.2.2')).toBe('failed');
+    expect(await attempt('192.0.2.2')).toBe('expired');
   });
 });

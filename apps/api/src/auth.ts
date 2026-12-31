@@ -77,13 +77,26 @@ export const requireSameOrigin = createMiddleware<Env>(async (c, next) => {
   await next();
 });
 
+/** A sign-in failure: `code` picks the message people see, `reason` goes to the log. Neither may hold tokens, codes, secrets or emails. */
+class SignInError extends Error {
+  constructor(readonly code: 'unavailable' | 'misconfigured' | 'expired' | 'refused' | 'failed', readonly reason: string) { super(reason); }
+}
+/** Provider error codes look like "invalid_client". Anything else is untrusted text and is not logged. */
+const providerCode = (value: unknown) => (typeof value === 'string' && /^[a-z_]{1,40}$/.test(value) ? value : 'unknown');
+function signInFailed(c: C, error: unknown) {
+  const known = error instanceof SignInError;
+  console.error('Sign-in failed:', known ? error.reason : (error as Error).name);
+  return loginError(c, known ? error.code : 'failed');
+}
+
 type Discovery = { issuer: string; authorization_endpoint: string; token_endpoint: string; jwks_uri: string; end_session_endpoint?: string };
 async function discover(c: C) {
   const issuer = c.env.OIDC_ISSUER!;
-  const res = await fetch(`${issuer.replace(/\/$/, '')}/.well-known/openid-configuration`);
-  if (!res.ok) throw new Error('OIDC discovery failed');
+  if (!/^https?:\/\/[^/]/.test(issuer)) throw new SignInError('misconfigured', 'OIDC_ISSUER is not a full https:// address');
+  const res = await fetch(`${issuer.replace(/\/$/, '')}/.well-known/openid-configuration`).catch(() => null);
+  if (!res?.ok) throw new SignInError('unavailable', `provider discovery returned ${res?.status ?? 'no response'}`);
   const doc = await res.json<Discovery>();
-  if (doc.issuer !== issuer) throw new Error('OIDC issuer mismatch');
+  if (doc.issuer !== issuer) throw new SignInError('misconfigured', 'OIDC_ISSUER differs from the provider\'s issuer; check the final slash');
   return doc;
 }
 const callbackUrl = (c: C) => `${c.env.APP_ORIGIN}/api/v1/auth/callback`;
@@ -122,8 +135,8 @@ auth.post('/logout', async c => {
 
 // Managed provider: OpenID Connect authorization code flow with PKCE.
 auth.get('/login', limitSignIn, async c => {
-  const provider = await discover(c).catch(() => null);
-  if (!provider) return loginError(c, 'failed');
+  let provider: Discovery;
+  try { provider = await discover(c); } catch (error) { return signInFailed(c, error); }
   const flow = { state: randomToken(), nonce: randomToken(), verifier: randomToken() };
   setCookie(c, cookieName(c, FLOW), JSON.stringify(flow), cookieOptions(c, 600));
   const params = new URLSearchParams({
@@ -143,20 +156,25 @@ auth.get('/callback', limitSignIn, async c => {
   const code = c.req.query('code');
   let claims: z.infer<typeof claimsSchema>;
   try {
-    const flow = flowSchema.parse(JSON.parse(stored ?? 'null'));
-    if (!code || c.req.query('state') !== flow.state) return loginError(c, 'failed');
+    if (c.req.query('error')) throw new SignInError('refused', `provider answered ${providerCode(c.req.query('error'))}`);
+    if (!stored) throw new SignInError('expired', 'sign-in cookie missing');
+    const flow = flowSchema.parse(JSON.parse(stored));
+    if (c.req.query('state') !== flow.state) throw new SignInError('expired', 'state does not match the sign-in cookie');
+    if (!code) throw new SignInError('failed', 'callback had no code');
     const { token_endpoint, jwks_uri } = await discover(c);
     const res = await fetch(token_endpoint, {
       method: 'POST',
       body: new URLSearchParams({ grant_type: 'authorization_code', code, redirect_uri: callbackUrl(c), client_id: c.env.OIDC_CLIENT_ID!, client_secret: c.env.OIDC_CLIENT_SECRET!, code_verifier: flow.verifier }),
     });
-    if (!res.ok) throw new Error('Token exchange failed');
+    if (!res.ok) {
+      const reason = providerCode((await res.json<{ error?: unknown } | null>().catch(() => null))?.error);
+      throw new SignInError(['invalid_client', 'unauthorized_client', 'access_denied'].includes(reason) ? 'misconfigured' : 'failed', `token exchange returned ${res.status} ${reason}`);
+    }
     const { id_token } = z.object({ id_token: z.string() }).parse(await res.json());
     claims = claimsSchema.parse(await verifyWithJwks(id_token, { jwks_uri, allowedAlgorithms: ['RS256'], verification: { iss: c.env.OIDC_ISSUER!, aud: c.env.OIDC_CLIENT_ID!, iat: false } }));
-    if (claims.nonce !== flow.nonce || (claims.azp && claims.azp !== c.env.OIDC_CLIENT_ID)) throw new Error('Token not issued for this sign-in');
+    if (claims.nonce !== flow.nonce || (claims.azp && claims.azp !== c.env.OIDC_CLIENT_ID)) throw new SignInError('failed', 'token not issued for this sign-in');
   } catch (error) {
-    console.error('Sign-in failed:', (error as Error).name);
-    return loginError(c, 'failed');
+    return signInFailed(c, error);
   }
   if (!claims.email_verified) return loginError(c, 'unverified');
   const issuer = c.env.OIDC_ISSUER!;
@@ -171,7 +189,8 @@ auth.get('/callback', limitSignIn, async c => {
     userId = await createUser(c, { email, name: claims.name || email.split('@')[0]!, issuer, subject: claims.sub });
   }
   await startSession(c, userId);
-  return c.redirect(`${c.env.APP_ORIGIN}/app`);
+  // The login page sends a signed-in person straight on, so this message only appears if the browser dropped the session cookie.
+  return loginError(c, 'no_session');
 });
 
 // Synthetic demo: localhost only, no email, no password.

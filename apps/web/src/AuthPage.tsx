@@ -6,6 +6,12 @@ import { api, useSession } from './session';
 
 const ERRORS: Record<string, string> = {
   failed: 'Sign-in did not complete. Please try again.',
+  unavailable: 'The sign-in service did not respond. Wait a moment, then try again.',
+  misconfigured: 'Sign-in is set up incorrectly on our side. Changing your password will not help. Please tell the TradeGrid team.',
+  expired: 'That sign-in expired or was started in another tab. Start again from this page.',
+  refused: 'The sign-in provider did not allow this login.',
+  no_session: 'You signed in, but your browser did not keep the session. Allow cookies for this site, then try again.',
+  signed_out: 'You are not signed in. Log in to continue.',
   unverified: 'Verify your email address with the sign-in provider, then try again.',
   disabled: 'This account is disabled.',
   email_in_use: 'That email already belongs to a TradeGrid account. Sign in the way you did originally.',
@@ -31,7 +37,9 @@ export default function AuthPage({ register = false }: { register?: boolean }) {
     catch (e) { setError((e as Error).message); }
     finally { setBusy(false); }
   }
-  const message = error || sessionError || ERRORS[params.get('error') ?? ''];
+  const code = params.get('error');
+  // Wait for the session first: a finished sign-in passes through here on its way to the dashboard.
+  const message = error || sessionError || (session && code && (Object.hasOwn(ERRORS, code) ? ERRORS[code] : ERRORS.failed));
 
   return <SetupLayout step={register ? 1 : undefined}><div className="max-w-md">
     <h1 className="text-3xl font-bold">{register ? 'Create your account' : 'Log in'}</h1>
