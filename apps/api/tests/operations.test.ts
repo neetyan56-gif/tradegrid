@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { addDays, localDate, toInstant, weekStart, type CustomerDetail, type CustomerRow, type Dashboard, type InvoiceRow, type JobDetail, type JobRow, type Notice, type Overview, type Page, type SearchResults, type TeamMember } from '@tradegrid/shared';
 import { sampleDataAllowed } from '../src/sample';
-import { createWorkspace, register, send, setup } from './helpers';
+import { createWorkspace, financialLeaks, register, send, setup } from './helpers';
 
 const TZ = 'America/Toronto';
 let t: Awaited<ReturnType<typeof setup>>;
@@ -165,6 +165,7 @@ describe('permissions', () => {
     expect(overview).toMatchObject({ money: null, team: null, activity: [], metrics: { availableTeam: null } });
     expect((await get<Notice[]>(worker, '/notifications')).map(n => n.body)).toContain('You were assigned to “Assigned pipe job”.');
   });
+  const PRIVATE = [7777, 15_554, 88_888, 77.77, 155.54, 888.88]; // the amounts below, in cents and dollars
   it('keeps prices, costs and invoices with the owner', async () => {
     const jobId = await makeJob({ assignees: ['mw', 'mm'] });
     expect((await call(worker, `/jobs/${jobId}/materials`, { name: 'Copper pipe', quantity: 2.5 })).status).toBe(201);
@@ -179,10 +180,43 @@ describe('permissions', () => {
     for (const who of [manager, worker]) {
       for (const path of ['/invoices', '/expenses', '/financials', '/sample-data']) expect((await call(who, path)).status, path).toBe(403);
       for (const [path, body, method] of [['/expenses', { jobId, category: 'other', description: '', amountCents: 5 }, 'POST'], [`/expenses/${materialId}`, undefined, 'DELETE'], ['/settings', {}, 'PUT'], ['/features/inbox', { enabled: true }, 'PUT']] as const) expect((await call(who, path, body, method)).status, path).toBe(403);
-      for (const path of [`/jobs/${jobId}`, '/overview', '/search?q=copper', '/jobs']) expect(await (await call(who, path)).text(), path).not.toMatch(/7777|15554|88888|Private wage|expense\.|_cents/);
+      for (const path of [`/jobs/${jobId}`, '/overview', '/search?q=copper', '/jobs', '/notifications', '/dashboard']) expect(financialLeaks(await get(who, path), PRIVATE), path).toEqual([]);
+      const seen = await detail(jobId, who);
+      expect(seen.costs).toBeNull();
+      expect(seen.materials).toEqual([{ id: materialId, name: 'Copper pipe', quantity: 2 }]);
+      expect((await get<Overview>(who, '/overview')).money).toBeNull();
     }
+    // The same check on the owner's answers finds everything, so an empty result above means something.
+    expect(financialLeaks(full, PRIVATE)).toEqual(expect.arrayContaining(['$.materials.0.unit_cents is a private amount', '$.materials.0.amount_cents is a money field', '$.costs is a money field', '$.costs.1.amount_cents is a private amount', '$.costs.1.description mentions money']));
+    expect(financialLeaks(await get(owner, '/overview'), PRIVATE)).toContain('$.money is a money field');
     expect((await call(manager, `/jobs/${jobId}/materials/${materialId}`, undefined, 'DELETE')).status).toBe(403);
     expect((await call(owner, `/jobs/${jobId}/materials/${materialId}`, undefined, 'DELETE')).status).toBe(200);
+  });
+  it('does not mistake a generated id for a private amount', async () => {
+    const customerId = '7777aaaa-7777-4777-8888-815554888880';
+    await t.env.DB.prepare("INSERT INTO customers(id, workspace_id, name) VALUES (?, ?, 'Lucky Sevens')").bind(customerId, id).run();
+    const jobId = await makeJob({ customerId, assignees: ['mw'] });
+    for (const who of [manager, worker]) {
+      const seen = await detail(jobId, who);
+      expect(seen.job.customer_id).toBe(customerId);
+      expect(JSON.stringify(seen)).toMatch(/7777/); // what the old text search tripped over
+      expect(financialLeaks(seen, PRIVATE)).toEqual([]);
+    }
+  });
+  it.each<[string, (d: JobDetail) => unknown]>([
+    ['a price on a material', d => ({ ...d, materials: [{ id: 'm', name: 'Pipe', quantity: 1, unit_cents: 5 }] })],
+    ['an empty price field', d => ({ ...d, materials: [{ id: 'm', name: 'Pipe', quantity: 1, unit_cents: null }] })],
+    ['the cost list', d => ({ ...d, costs: [] })],
+    ['an amount under a harmless name', d => ({ ...d, job: { ...d.job, extra: 7777 } })],
+    ['an amount as text', d => ({ ...d, job: { ...d.job, description: 'Paid $888.88' } })],
+    ['an amount with a thousands comma', d => ({ ...d, job: { ...d.job, description: 'Total 88,888' } })],
+    ['an amount next to an id', d => ({ ...d, job: { ...d.job, description: `${d.job.id}:7777` } })],
+    ['a private note', d => ({ ...d, notes: [{ body: 'Private wage note' }] })],
+    ['expense history', d => ({ ...d, activity: [{ action: 'expense.created' }] })],
+  ])('notices a leak of %s', async (_, leak) => {
+    const clean = await detail(await makeJob({ assignees: ['mw'] }), worker);
+    expect(financialLeaks(clean, PRIVATE)).toEqual([]);
+    expect(financialLeaks(leak(clean), PRIVATE)).not.toEqual([]);
   });
 });
 

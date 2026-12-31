@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Catalog, Dashboard, SessionInfo } from '@tradegrid/shared';
-import { business, createWorkspace, register, send, setup } from './helpers';
+import { business, createWorkspace, financialLeaks, register, send, setup } from './helpers';
 
 let t: Awaited<ReturnType<typeof setup>>;
 beforeAll(async () => { t = await setup(); });
@@ -132,7 +132,7 @@ describe('workspace isolation and roles', () => {
 
     const dashboard = await send(t.env, `/workspaces/${id}/dashboard`, staff);
     expect(dashboard.status).toBe(200);
-    expect(await dashboard.text()).not.toMatch(/wage|revenue|profit|cost|hourly|price|5000|3000/i);
+    expect(financialLeaks(await dashboard.json(), [5000, 3000])).toEqual([]);
     expect(await status(staff.cookie, 'financials')).toBe(403);
 
     await t.env.DB.prepare("UPDATE memberships SET role = 'manager' WHERE id = 'm1'").run();

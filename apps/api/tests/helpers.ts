@@ -45,3 +45,25 @@ export async function createWorkspace(env: Bindings, cookie: string, overrides: 
   const res = await send(env, '/workspaces', { cookie, body: { ...business, ...overrides } });
   return (await res.json() as { workspaceId: string }).workspaceId;
 }
+
+const MONEY_FIELD = /cents|price|cost|revenue|profit|wage|hourly|salary|expense|invoice|payment|money/i;
+const MONEY_TEXT = /cents|price|cost|revenue|profit|wage|hourly|salary|expense/i;
+// Generated ids and times contain any digits by chance, so they are never read as amounts.
+const GENERATED = /[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}|\d{4}-\d\d-\d\d([T ]\d\d:\d\d:\d\d(\.\d+)?Z?)?/gi;
+/**
+ * Lists every place in a parsed API answer that gives away private money: a money field, a private amount, or text about money.
+ * `money` and `costs` may be present only as null, which is how the API says "not for you".
+ */
+export function financialLeaks(value: unknown, amounts: number[], path = '$'): string[] {
+  if (typeof value === 'number') return amounts.includes(value) ? [`${path} is a private amount`] : [];
+  if (typeof value === 'string') {
+    const text = value.replace(GENERATED, ' ');
+    const numbers = (text.replace(/(?<=\d),(?=\d{3})/g, '').match(/\d+(\.\d+)?/g) ?? []).map(Number);
+    return [...(numbers.some(n => amounts.includes(n)) ? [`${path} contains a private amount`] : []), ...(MONEY_TEXT.test(text) ? [`${path} mentions money`] : [])];
+  }
+  if (typeof value !== 'object' || value === null) return [];
+  return Object.entries(value).flatMap(([key, child]) => [
+    ...(MONEY_FIELD.test(key) && !(child === null && ['money', 'costs'].includes(key)) ? [`${path}.${key} is a money field`] : []),
+    ...financialLeaks(child, amounts, `${path}.${key}`),
+  ]);
+}

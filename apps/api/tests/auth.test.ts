@@ -228,7 +228,10 @@ describe('managed provider (OpenID Connect)', () => {
     const lines = [...vi.mocked(console.log).mock.calls, ...vi.mocked(console.error).mock.calls].map(call => call.join(' '));
     expect(lines.map(l => (JSON.parse(l) as { event: string; ref: string })).map(l => [l.event, l.ref])).toEqual([['sign_in_started', ref], ['sign_in_failed', ref]]);
     await signIn();
-    const all = JSON.stringify([...vi.mocked(console.log).mock.calls, ...vi.mocked(console.error).mock.calls]);
+    const logged = [...vi.mocked(console.log).mock.calls, ...vi.mocked(console.error).mock.calls].map(call => JSON.parse(call.join(' ')) as { ref: string });
+    for (const line of logged) expect(line.ref).toMatch(/^[0-9a-f]{8}$/);
+    // The reference is random hex, which can spell "abc" by chance.
+    const all = JSON.stringify(logged.map(line => ({ ...line, ref: '' })));
     for (const secret of ['test-only', 'abc', 'client"', attempt.params.get('state')!, attempt.params.get('nonce')!, '@']) expect(all.toLowerCase()).not.toContain(secret.toLowerCase());
   });
   it('limits sign-in attempts per address using the configured limiter', async () => {
