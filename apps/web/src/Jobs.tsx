@@ -10,8 +10,9 @@ import { EmptyState, Loaded, PageHeader, Pagination, PriorityTag, SampleTag, Sel
 /** Filters live in the address, so Back, refresh and shared links keep them. */
 export function useFilters() {
   const [params, setParams] = useSearchParams();
-  const set = (changes: Record<string, string>) => setParams(old => {
-    const next = new URLSearchParams(old);
+  const set = (changes: Record<string, string>) => setParams(() => {
+    // From the address itself: a search that waited for the typing to stop must not undo a filter chosen meanwhile.
+    const next = new URLSearchParams(window.location.search);
     if (!('page' in changes)) next.delete('page');
     for (const [key, value] of Object.entries(changes)) if (value) next.set(key, value); else next.delete(key);
     return next;

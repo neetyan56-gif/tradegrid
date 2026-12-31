@@ -45,7 +45,7 @@ export const activityRows = (db: DrizzleD1Database, member: Member, limit: numbe
     SELECT * FROM (SELECT created_at AS at, rowid AS seq, actor_user_id, 'job.status' AS action, status, note, 'job' AS entity, job_id AS entity_id FROM job_status_events
       WHERE workspace_id = ${member.workspaceId}${jobId ? sql` AND job_id = ${jobId}` : sql``} ${newest(jobId)} LIMIT ${limit})
     UNION ALL SELECT * FROM (SELECT created_at, rowid, actor_user_id, action, NULL, NULL, entity_type, entity_id FROM audit_logs
-      WHERE workspace_id = ${member.workspaceId}${jobId ? sql` AND entity_type = 'job' AND entity_id = ${jobId}` : sql``}${member.role === 'owner' ? sql`` : sql` AND action NOT LIKE 'expense.%'`} ${newest(jobId)} LIMIT ${limit})
+      WHERE workspace_id = ${member.workspaceId}${jobId ? sql` AND entity_type = 'job' AND entity_id = ${jobId}` : sql``}${member.role === 'owner' ? sql`` : sql` AND action NOT LIKE 'expense.%' AND action NOT LIKE 'wage.%'`} ${newest(jobId)} LIMIT ${limit})
   ) e LEFT JOIN users u ON u.id = e.actor_user_id
     LEFT JOIN jobs j ON e.entity = 'job' AND j.workspace_id = ${member.workspaceId} AND j.id = e.entity_id
     LEFT JOIN customers cu ON e.entity = 'customer' AND cu.workspace_id = ${member.workspaceId} AND cu.id = e.entity_id

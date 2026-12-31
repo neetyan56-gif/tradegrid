@@ -14,6 +14,16 @@ After sign-in the Worker verifies the ID token (signature, issuer, audience, exp
 
 Sessions are tied to the mode that created them, so a demo session is never valid in `oidc` mode. In `wrangler.jsonc` the staging and production environments set `oidc`, and the local settings leave `AUTH_MODE` out.
 
+## Invitations
+
+An invitation never logs anyone in. The person signs in with the provider as usual, and the link then adds them to one business.
+
+- The token is 32 random bytes. The database keeps only its SHA-256 hash, and the link is shown once.
+- It sits after the `#` in the address, so browsers never send it to a server. The page removes it from the address bar and keeps it in that tab until the person has logged in.
+- Accepting needs a session whose verified email is the invited one. Anyone else gets 403 and learns nothing about the business.
+- Seats, expiry, cancellation, single use and existing membership are checked inside the database write itself. Two people accepting at the same moment cannot share the last seat; the second is refused and nothing is saved.
+- The business and the role come from the invitation, never from the request.
+
 ## Rate limiting
 
 - **Password guessing** is the provider's job, because passwords never reach TradeGrid. Auth0 turns on brute-force protection and suspicious IP throttling by default. Leave both on.

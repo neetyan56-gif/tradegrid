@@ -27,8 +27,8 @@ export function authMode(c: C): AuthMode {
 const issuerFor = (c: C) => ({ demo: DEMO_ISSUER, oidc: providerFrom(c.env)?.issuer ?? '', unconfigured: '' })[authMode(c)];
 
 const base64url = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-const randomToken = () => base64url(crypto.getRandomValues(new Uint8Array(32)));
-const sha256 = async (value: string) => base64url(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value))));
+export const randomToken = () => base64url(crypto.getRandomValues(new Uint8Array(32)));
+export const sha256 = async (value: string) => base64url(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value))));
 
 // Browsers only accept the __Host- prefix with Secure, which plain-http localhost cannot rely on.
 const secure = (c: C) => c.env.APP_ORIGIN.startsWith('https://');

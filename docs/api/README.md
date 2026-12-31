@@ -37,11 +37,30 @@ All below `/workspaces/:id`. "Member" means any active member; employees then se
 | GET, POST `/customers`, GET, PUT `/customers/:customerId` | Manager | Customer list and details. 25 a page |
 | GET `/invoices` | Owner | Existing invoices, read only |
 | GET, POST `/expenses`, DELETE `/expenses/:expenseId` | Owner | Job costs |
-| GET `/team` | Manager | Names, roles and workload; never emails or wages |
+| GET `/team` | Manager | Active people: names, roles and workload; never emails or wages |
 | PUT `/settings` | Owner | Business details, checked against the plan |
 | PUT `/features/:featureId` | Owner | `{ enabled }`. 422 when the plan does not include it. Uses no credits |
 | GET `/notifications`, POST `/notifications/read` | Member | The person's own notices |
 | GET, POST, DELETE `/sample-data` | Owner, staging and localhost only | Fictional records. 404 everywhere else |
+
+### Team and invitations (Mission 03.06)
+
+Below `/workspaces/:id`, except the last two, which are directly below `/api/v1` because the person is not a member yet.
+
+| Method and path | Access | Purpose |
+|---|---|---|
+| GET `/my-day` | Member | The caller's own jobs: open, upcoming, completed today. An owner gets only the jobs they are assigned to |
+| GET `/team/directory` | Manager | Everyone, with availability and seats. Emails and open invitations for the owner only |
+| GET `/team/:memberId` | Manager | One person and their jobs. `wages` for the owner only |
+| PUT `/team/:memberId` | Owner | `{ role?, jobTitle, phone }`. The owner's own role is fixed |
+| POST `/team/:memberId/active` | Owner | `{ active }`. Reactivating needs a free seat |
+| PUT `/team/:memberId/wage` | Owner | `{ from, hourlyCents }`. `null` removes the rate that starts that day |
+| POST `/team/invitations` | Owner | `{ name, email, role, jobTitle, phone }`. Returns `link` once. Replaces an earlier invitation for the same address. 422 without a free seat |
+| DELETE `/team/invitations/:invitationId` | Owner | Cancel |
+| POST `/invitations/lookup` | Signed in | `{ token }`. Business, name and role, for the invited address only |
+| POST `/invitations/accept` | Signed in | `{ token, name }`. 403 other address, 409 already a member, 410 used, cancelled or expired, 422 no free seat |
+
+`GET /jobs/:jobId` adds `labour` for the owner: the wage cost, or why it is not known. It is null for everyone else.
 
 ### Photos and walkthroughs (Mission 03.05)
 
@@ -62,4 +81,4 @@ Validation errors add `field`, the name of the input to fix.
 
 Revenue, wages and profit are strictly owner-only. Any future route that returns them, or job costs that reveal profit, must use `requireOwner`. Queries that read jobs must use `visibleJobs`.
 
-Status codes: 400 invalid input, 401 not signed in, 403 wrong role or origin, 404 not a member (or no such workspace), 409 already owns a business or an outdated `version`, 422 the plan does not allow the team size or a feature.
+Status codes: 400 invalid input, 401 not signed in, 403 wrong role or origin, 404 not a member (or no such workspace), 409 already owns a business or an outdated `version`, 410 an invitation that no longer works, 422 the plan does not allow the team size or a feature.

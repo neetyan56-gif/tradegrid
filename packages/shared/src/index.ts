@@ -63,8 +63,10 @@ export function recommendPlan(catalog: Pick<Catalog, 'plans' | 'planFeatures' | 
   return { plan, estimatedCredits: credits, reasons };
 }
 
+import type { LabourCost } from './team';
 export * from './time';
 export * from './photos';
+export * from './team';
 
 export const JOB_STATUSES = ['new_request', 'scheduled', 'in_progress', 'on_hold', 'completed', 'cancelled'] as const;
 export type JobStatus = typeof JOB_STATUSES[number];
@@ -104,6 +106,7 @@ export interface JobDetail {
   team: { id: string; name: string; role: Role }[]; notes: { id: string; body: string; author: string; created_at: string }[]; materials: Material[]; activity: Activity[];
   /** null for everyone but the owner */
   costs: Expense[] | null;
+  labour: LabourCost | null;
 }
 export interface InvoiceRow { id: string; number: string; status: string; currency: string; total_cents: number; paid_cents: number; customer_name: string; job_id: string; job_title: string; created_at: string; sample: number }
 export interface Overview {

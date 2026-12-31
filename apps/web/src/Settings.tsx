@@ -1,12 +1,12 @@
 import { useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { Bell, FlaskConical, ShieldCheck, SlidersHorizontal, Store, UsersRound, WalletCards } from 'lucide-react';
-import type { Dashboard, Notice, TeamMember } from '@tradegrid/shared';
+import type { Dashboard, Notice } from '@tradegrid/shared';
 import { useBusiness } from './business';
-import { dayAndTime, fullDate, initials, plural } from './format';
+import { dayAndTime, fullDate, plural } from './format';
 import { api, SignOutButton, useAction, useApi, useSession } from './session';
 import { FEATURE_TEXT } from './trades';
-import { Avatar, ConfirmDialog, EmptyState, FormError, Loaded, PageHeader, Panel, SelectField, TextArea, TextField, toast } from './ui';
+import { ConfirmDialog, EmptyState, FormError, Loaded, PageHeader, Panel, SelectField, TextArea, TextField, toast } from './ui';
 import { priceLabel, useCatalog } from './useCatalog';
 import { fieldError } from './Customers';
 
@@ -17,12 +17,12 @@ export function Settings() {
   const [params] = useSearchParams();
   // The server decides where sample data exists. Production answers 404, and the section stays hidden.
   const sample = useApi<{ jobs: number }>(path('/sample-data'));
-  const sections = SECTIONS.filter(([id]) => (id === 'team' ? manager : id === 'sample' ? owner && sample.data : true));
-  const active = sections.find(([id]) => id === params.get('section'))?.[0] ?? 'business';
+  const sections = SECTIONS.filter(([id]) => (!manager ? ['security', 'notifications'].includes(id) : id === 'sample' ? owner && sample.data : true));
+  const active = sections.find(([id]) => id === params.get('section'))?.[0] ?? sections[0]![0];
   return <><PageHeader title="Settings" />
     <div className="grid items-start gap-5 lg:grid-cols-[15rem_1fr]">
       <nav aria-label="Settings sections" className="flex gap-1 overflow-x-auto lg:flex-col">{sections.map(([id, label, Icon]) => <Link key={id} to={`?section=${id}`} replace aria-current={active === id ? 'page' : undefined} className={`flex min-h-10 shrink-0 items-center gap-3 rounded-md px-3 text-sm ${active === id ? 'bg-white font-semibold ring-1 ring-slate-200' : 'text-slate-700 hover:bg-white'}`}><Icon size={16} aria-hidden />{label}</Link>)}</nav>
-      <div className="min-w-0 max-w-3xl">{{ business: <BusinessProfile />, features: <FeaturePreferences />, subscription: <Subscription />, team: <TeamPanel />, security: <Security />, notifications: <NotificationSettings />, sample: sample.data ? <SampleData jobs={sample.data.jobs} reload={sample.reload} /> : null }[active]}</div>
+      <div className="min-w-0 max-w-3xl">{{ business: <BusinessProfile />, features: <FeaturePreferences />, subscription: <Subscription />, team: <Permissions />, security: <Security />, notifications: <NotificationSettings />, sample: sample.data ? <SampleData jobs={sample.data.jobs} reload={sample.reload} /> : null }[active]}</div>
     </div></>;
 }
 
@@ -70,15 +70,8 @@ function Subscription() {
     {catalog && <div className="overflow-x-auto border-t border-slate-100"><table className="table"><thead><tr><th>Plan</th><th className="num">USD per month</th><th className="num">Users</th><th className="num">AI credits</th><th className="hidden sm:table-cell">Receptionist and Live Vision</th></tr></thead><tbody>{catalog.plans.map(p => <tr key={p.id} className={p.id === s.plan_id ? 'bg-emerald-brand/10' : ''}><td className="font-semibold">{p.name}{p.id === s.plan_id && <span className="block font-normal text-slate-600">Your plan</span>}</td><td className="num">{priceLabel(p.monthly_price_cents)}</td><td className="num">{p.seat_limit ?? 'Custom'}</td><td className="num">{p.base_ai_credits?.toLocaleString('en-CA') ?? 'Custom'}</td><td className="hidden sm:table-cell">{catalog.planFeatures.some(x => x.plan_id === p.id && x.feature_id === 'receptionist' && x.enabled) ? 'Included' : 'Not included'}</td></tr>)}</tbody></table></div>}</Panel>;
 }
 
-const PERMISSIONS = [['Jobs', 'All', 'All', 'Assigned to them'], ['Create, edit and archive jobs', 'Yes', 'Yes', 'No'], ['Update progress, notes and materials', 'Yes', 'Yes', 'On their jobs'], ['Customer list', 'Yes', 'Yes', 'No'], ['Prices, costs, invoices and revenue', 'Yes', 'No', 'No'], ['Settings and AI features', 'Yes', 'View', 'View']];
-export function TeamPanel() {
-  const { path, info } = useBusiness();
-  const team = useApi<TeamMember[]>(path('/team'));
-  return <div className="space-y-5"><Panel title="Team members" flush action={<span className="text-slate-600">{info.seatsUsed} of {info.subscription.seat_limit ?? 'custom'} seats used</span>}><div className={team.data ? '' : 'px-5 pb-5'}><Loaded state={team} what="your team">{members => <ul className="divide-y divide-slate-100">{members.map(m => <li key={m.id} className="flex items-center gap-3 px-5 py-3 text-sm"><Avatar text={initials(m.name)} /><div className="min-w-0 flex-1"><p className="font-medium">{m.name}</p><p className="text-slate-600 capitalize">{m.role}</p></div><Link className="link" to={`/app/jobs?worker=${m.id}`}>{plural(m.open_jobs, 'open job')}</Link></li>)}</ul>}</Loaded></div>
-    <p className="border-t border-slate-100 px-5 py-3 text-sm text-slate-600">Inviting people is not available yet. It comes in a later release.</p></Panel>
-    <Panel title="What each role can do" flush><div className="overflow-x-auto"><table className="table"><thead><tr><th /><th>Owner</th><th>Manager</th><th>Employee</th></tr></thead><tbody>{PERMISSIONS.map(([what, ...who]) => <tr key={what}><th scope="row" className="font-medium text-midnight">{what}</th>{who.map((w, i) => <td key={i}>{w}</td>)}</tr>)}</tbody></table></div></Panel></div>;
-}
-export const Team = () => <><PageHeader title="Team" intro="Who is in your business and what they are working on." /><div className="max-w-3xl"><TeamPanel /></div></>;
+const PERMISSIONS = [['Jobs', 'All', 'All', 'Assigned to them'], ['Create, edit and archive jobs', 'Yes', 'Yes', 'No'], ['Update progress, notes and materials', 'Yes', 'Yes', 'On their jobs'], ['Customer list', 'Yes', 'Yes', 'No'], ['Work photos', 'All', 'All', 'On their jobs'], ['Team list and availability', 'Yes', 'Yes', 'No'], ['Invite, deactivate and change roles', 'Yes', 'No', 'No'], ['Prices, costs, invoices and revenue', 'Yes', 'No', 'No'], ['Hourly pay and labour costs', 'Yes', 'No', 'No'], ['Settings and AI features', 'Yes', 'View', 'Own account']];
+const Permissions = () => <Panel title="What each role can do" flush action={<Link className="button-quiet" to="/app/team">Open team</Link>}><div className="overflow-x-auto"><table className="table"><thead><tr><th /><th>Owner</th><th>Manager</th><th>Employee</th></tr></thead><tbody>{PERMISSIONS.map(([what, ...who]) => <tr key={what}><th scope="row" className="font-medium text-midnight">{what}</th>{who.map((w, i) => <td key={i}>{w}</td>)}</tr>)}</tbody></table></div></Panel>;
 
 function Security() {
   const { session } = useSession();
@@ -105,11 +98,11 @@ function SampleData({ jobs, reload }: { jobs: number; reload: () => void }) {
     }
     setAsking(null); reload();
   });
-  return <Panel title="Sample data"><div className="space-y-4 text-sm"><p>Fill this business with fictional customers, jobs, materials, invoices and payments to try TradeGrid or show it to someone. This exists on staging only.</p>
-    <ul className="list-disc space-y-1 pl-5 text-slate-600"><li>Every record is marked Sample, and no money moves.</li><li>Your own records are never changed.</li><li>Adding again adds nothing twice. To refresh the dates, remove the data and add it again.</li></ul>
+  return <Panel title="Sample data"><div className="space-y-4 text-sm"><p>Fill this business with fictional customers, team members, jobs, materials, invoices and payments to try TradeGrid or show it to someone. This exists on staging only.</p>
+    <ul className="list-disc space-y-1 pl-5 text-slate-600"><li>Every record is marked Sample, and no money moves.</li><li>The three fictional team members have no login. Each uses a seat until you remove the data.</li><li>Your own records are never changed.</li><li>Adding again adds nothing twice. To refresh the dates, remove the data and add it again.</li></ul>
     <p className="font-semibold">{jobs ? `${plural(jobs, 'sample job')} in this business` : 'No sample data in this business'}</p>{kept && <p role="status" className="notice">{kept}</p>}
     <div className="flex flex-wrap gap-2"><button type="button" className="button" onClick={() => setAsking('add')}>Add sample data</button>{jobs > 0 && <button type="button" className="button-quiet" onClick={() => setAsking('remove')}>Remove sample data</button>}</div>
-    {asking && <ConfirmDialog title={asking === 'add' ? 'Add sample data?' : 'Remove sample data?'} action={asking === 'add' ? 'Add it' : 'Remove it'} danger={asking === 'remove'} busy={busy} error={error} onConfirm={act} onClose={() => setAsking(null)}><p>{asking === 'add' ? 'Your dashboard figures will include fictional jobs and payments until you remove them.' : 'All sample records are deleted, including changes you made to them. Sample jobs and customers that hold your own records are kept.'}</p></ConfirmDialog>}
+    {asking && <ConfirmDialog title={asking === 'add' ? 'Add sample data?' : 'Remove sample data?'} action={asking === 'add' ? 'Add it' : 'Remove it'} danger={asking === 'remove'} busy={busy} error={error} onConfirm={act} onClose={() => setAsking(null)}><p>{asking === 'add' ? 'Your dashboard figures will include fictional jobs and payments until you remove them.' : 'All sample records are deleted, including changes you made to them and jobs given to the fictional team. Sample jobs and customers that hold your own records are kept.'}</p></ConfirmDialog>}
   </div></Panel>;
 }
 

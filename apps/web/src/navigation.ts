@@ -1,9 +1,9 @@
-import { Bell, BriefcaseBusiness, CalendarDays, Camera, CircleHelp, Coins, FileText, Inbox, LayoutDashboard, Network, PhoneCall, Receipt, Settings, Store, UserRound, UsersRound, Video, type LucideIcon } from 'lucide-react';
+import { Bell, BriefcaseBusiness, CalendarDays, Camera, CircleHelp, Coins, FileText, Inbox, HardHat, LayoutDashboard, Network, PhoneCall, Receipt, Settings, Store, UserRound, UsersRound, Video, type LucideIcon } from 'lucide-react';
 import type { Role } from '@tradegrid/shared';
 export type NavItem = { to: string; label: string; icon: LucideIcon; roles?: Role[]; preview?: boolean };
 const OFFICE: Role[] = ['owner', 'manager'];
 export const NAVIGATION: { title: string; items: NavItem[] }[] = [
-  { title: 'Overview', items: [{ to: '/app', label: 'Dashboard', icon: LayoutDashboard }] },
+  { title: 'Overview', items: [{ to: '/app', label: 'Dashboard', icon: LayoutDashboard }, { to: '/app/my-day', label: 'My day', icon: HardHat }] },
   { title: 'Manage', items: [
     { to: '/app/jobs', label: 'Jobs', icon: BriefcaseBusiness }, { to: '/app/customers', label: 'Customers', icon: UserRound, roles: OFFICE }, { to: '/app/calendar', label: 'Calendar', icon: CalendarDays },
     { to: '/app/team', label: 'Team', icon: UsersRound, roles: OFFICE }, { to: '/app/invoices', label: 'Invoices', icon: FileText, roles: ['owner'] }, { to: '/app/expenses', label: 'Expenses', icon: Receipt, roles: ['owner'] },
@@ -14,4 +14,9 @@ export const NAVIGATION: { title: string; items: NavItem[] }[] = [
   { title: 'System', items: [{ to: '/app/settings', label: 'Settings', icon: Settings }, { to: '/app/help', label: 'Help and Support', icon: CircleHelp }] },
 ];
 export const NotificationIcon = Bell;
-export const navFor = (role: Role) => NAVIGATION.map(s => ({ ...s, items: s.items.filter(i => !i.roles || i.roles.includes(role)) }));
+/** Field workers get their own short menu instead of the office's with holes in it. */
+const FIELD: typeof NAVIGATION = [
+  { title: 'My work', items: [{ to: '/app', label: 'My day', icon: HardHat }, { to: '/app/jobs', label: 'My jobs', icon: BriefcaseBusiness }, { to: '/app/calendar', label: 'Calendar', icon: CalendarDays }, { to: '/app/photos', label: 'Job photos', icon: Camera }] },
+  { title: 'System', items: [{ to: '/app/settings', label: 'Settings', icon: Settings }, { to: '/app/help', label: 'Help and Support', icon: CircleHelp }] },
+];
+export const navFor = (role: Role) => (role === 'employee' ? FIELD : NAVIGATION).map(s => ({ ...s, items: s.items.filter(i => !i.roles || i.roles.includes(role)) }));

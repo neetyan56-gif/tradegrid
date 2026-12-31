@@ -5,7 +5,7 @@ import { FIELD_STATUSES, JOB_STATUSES, jobNumber, type JobDetail, type JobStatus
 import { useBusiness, useMoney } from './business';
 import { ActivityList } from './Dashboard';
 import { JobPhotos } from './Photos';
-import { COST_LABEL, clock, dayAndTime, hoursLabel, initials, STATUS_LABEL, toCents } from './format';
+import { COST_LABEL, clock, dayAndTime, hoursLabel, initials, money, STATUS_LABEL, toCents } from './format';
 import { api, useAction, useApi } from './session';
 import { Avatar, ConfirmDialog, Dialog, EmptyState, FormError, Loaded, PageHeader, Panel, PriorityTag, SampleTag, StatusTag, TextArea, TextField, toast } from './ui';
 
@@ -122,11 +122,26 @@ function Notes({ data: { notes, job }, reload }: Props) {
     {notes.length ? <ul className="divide-y divide-slate-100 border-t border-slate-100">{notes.map(n => <li key={n.id} className="px-5 py-3 text-sm"><p className="break-words whitespace-pre-wrap">{n.body}</p><p className="mt-1 text-xs text-slate-600">{n.author}, {dayAndTime(n.created_at, timezone)}</p></li>)}</ul> : <div className="border-t border-slate-100"><EmptyState icon={StickyNote} title="No notes yet" /></div>}</Panel>;
 }
 
+const NO_COST = {
+  no_hours: 'Enter the actual labour hours on the job to see what they cost.', nobody: 'Assign the people who did the work to see what it cost.',
+  missing_rate: 'Someone assigned has no hourly pay for that day, so the cost is unknown. Set it on their Team page.', currencies: 'The people assigned are paid in different currencies, so no total can be given.',
+};
+function LabourCostPanel({ data: { job, labour } }: { data: JobDetail }) {
+  const { currency } = useBusiness();
+  if (!labour) return null;
+  const show = (cents: number, code: string) => `${money(cents, code)}${code === currency ? '' : ` ${code}`}`;
+  const exact = labour.known && labour.low_cents === labour.high_cents;
+  return <Panel title="Labour" action={<Link className="button-quiet" to="edit">Change hours</Link>}><Progress job={job} />
+    <div className="mt-4 border-t border-slate-100 pt-4 text-sm"><p className="text-slate-600">Wages for the actual hours</p>
+      {labour.known ? <><p className="mt-0.5 text-xl font-bold">{exact ? show(labour.low_cents, labour.currency) : `${show(labour.low_cents, labour.currency)} to ${show(labour.high_cents, labour.currency)}`}</p>
+        <p className="mt-1 text-slate-600">{exact ? 'Everyone assigned earns the same hourly rate.' : 'The people assigned earn different rates, and the hours are one total for the job, so the exact cost depends on who worked longest.'} Taxes and overtime are not included.</p></> : <p className="mt-0.5">{NO_COST[labour.reason]}</p>}
+      <p className="mt-2 text-slate-600">This is not part of the job costs. Once you know what you paid, add it as a labour expense.</p></div></Panel>;
+}
 function Costs({ data }: { data: JobDetail }) {
   const costs = data.costs ?? [];
   const { show, total } = useMoney(costs);
   const totals = Object.entries(COST_LABEL).map(([id, label]) => ({ label, items: costs.filter(k => k.category === id) })).filter(t => t.items.length);
-  return <Panel title="Job costs" flush action={<Link className="button-quiet" to={`/app/expenses?add=1&job=${data.job.id}`}>Add expense</Link>}>{!totals.length ? <EmptyState icon={Package} title="No costs recorded">Materials with a unit cost and expenses you add are totalled here.</EmptyState>
+  return <div className="grid items-start gap-5 lg:grid-cols-2"><Panel title="Job costs" flush action={<Link className="button-quiet" to={`/app/expenses?add=1&job=${data.job.id}`}>Add expense</Link>}>{!totals.length ? <EmptyState icon={Package} title="No costs recorded">Materials with a unit cost and expenses you add are totalled here.</EmptyState>
     : <table className="table"><thead><tr><th>Cost</th><th className="num">Amount</th></tr></thead><tbody>{totals.flatMap(t => t.items.map(k => <tr key={k.id}><td><span className="font-medium">{k.description ?? t.label}</span><span className="block text-slate-600">{t.label}</span></td><td className="num">{show(k.amount_cents, k.currency)}</td></tr>))}</tbody><tfoot><tr><td className="font-semibold">Total</td><td className="num font-semibold">{total}</td></tr></tfoot></table>}
-    <p className="px-5 py-3 text-sm text-slate-600">Only you, the owner, can see costs.</p></Panel>;
+    <p className="px-5 py-3 text-sm text-slate-600">Only you, the owner, can see costs.</p></Panel><LabourCostPanel data={data} /></div>;
 }

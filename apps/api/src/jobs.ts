@@ -1,8 +1,8 @@
 import { Hono, type Context } from 'hono';
-import { drizzle } from 'drizzle-orm/d1';
+import { drizzle, type DrizzleD1Database } from 'drizzle-orm/d1';
 import { sql, type SQL } from 'drizzle-orm';
 import { z } from 'zod';
-import { canManage, FIELD_STATUSES, JOB_PRIORITIES, JOB_STATUSES, toInstant, type Expense, type JobDetail, type JobRow, type JobStatus, type Page } from '@tradegrid/shared';
+import { canManage, FIELD_STATUSES, labourCost, localDate, parseTime, JOB_PRIORITIES, JOB_STATUSES, toInstant, type Expense, type JobDetail, type JobRow, type JobStatus, type Page } from '@tradegrid/shared';
 import type { Env } from './env';
 import { batch } from './batch';
 import { audit, contains, fail, pageOf, readBody, requireManager } from './member';
@@ -44,7 +44,7 @@ async function findJob(c: Context<Env>): Promise<Found> {
 }
 
 /** Turns the editor's answers into columns, and proves that every id in them belongs to this business. */
-async function resolve(c: Context<Env>, input: z.output<typeof jobSchema>, currentCustomer?: string) {
+async function resolve(c: Context<Env>, input: z.output<typeof jobSchema>, current?: { id: string; customer_id: string }) {
   const db = drizzle(c.env.DB);
   const { workspaceId } = c.var.member;
   if (input.date && !input.time) fail(400, 'Choose a start time', 'time');
@@ -59,7 +59,7 @@ async function resolve(c: Context<Env>, input: z.output<typeof jobSchema>, curre
     statements.push(...created.statements);
     [customerId, addressId] = [created.id, created.addressId];
   } else {
-    const found = customerId && await db.get(sql`SELECT 1 FROM customers WHERE workspace_id = ${workspaceId} AND id = ${customerId} AND (archived_at IS NULL OR id = ${currentCustomer ?? null})`);
+    const found = customerId && await db.get(sql`SELECT 1 FROM customers WHERE workspace_id = ${workspaceId} AND id = ${customerId} AND (archived_at IS NULL OR id = ${current?.customer_id ?? null})`);
     if (!found) fail(400, 'Choose a customer', 'customerId');
     if (addressId && !await db.get(sql`SELECT 1 FROM customer_addresses WHERE workspace_id = ${workspaceId} AND customer_id = ${customerId} AND id = ${addressId}`)) fail(400, 'Choose one of this customer’s addresses', 'addressId');
   }
@@ -72,7 +72,8 @@ async function resolve(c: Context<Env>, input: z.output<typeof jobSchema>, curre
     }
   }
   const assignees = [...new Set(input.assignees)];
-  const people = assignees.length ? await db.all<{ id: string; user_id: string }>(sql`SELECT id, user_id FROM memberships WHERE workspace_id = ${workspaceId} AND status = 'active' AND id IN (${sql.join(assignees.map(a => sql`${a}`), sql`, `)})`) : [];
+  // Someone who left stays on the finished jobs they did, and must not block a correction to one.
+  const people = assignees.length ? await db.all<{ id: string; user_id: string }>(sql`SELECT id, user_id FROM memberships WHERE workspace_id = ${workspaceId} AND (status = 'active' OR id IN (SELECT membership_id FROM job_assignments WHERE workspace_id = ${workspaceId} AND job_id = ${current?.id ?? null})) AND id IN (${sql.join(assignees.map(a => sql`${a}`), sql`, `)})`) : [];
   if (people.length !== assignees.length) fail(400, 'Choose active team members', 'assignees');
   return { statements, customerId: customerId!, addressId, people, start, end: start && new Date(Date.parse(start) + input.durationMinutes * 60_000).toISOString() };
 }
@@ -129,22 +130,33 @@ jobs.post('/', requireManager, async c => {
   return c.json({ id }, 201);
 });
 
+/** Uses the rates that applied on the day of the work. */
+async function labourOf(db: DrizzleD1Database, workspaceId: string, jobId: string) {
+  const job = await db.get<{ minutes: number; at: string | null; timezone: string }>(sql`SELECT j.total_labor_minutes AS minutes, COALESCE(j.completed_at, j.scheduled_start) AS at, w.timezone FROM jobs j JOIN workspaces w ON w.id = j.workspace_id WHERE j.workspace_id = ${workspaceId} AND j.id = ${jobId}`);
+  const day = localDate(job.at ? parseTime(job.at) : Date.now(), job.timezone);
+  return labourCost(job.minutes, await db.all<{ hourly_cents: number | null; currency: string | null }>(sql`SELECT p.hourly_cents, p.currency FROM job_assignments ja
+    LEFT JOIN private_wages p ON p.workspace_id = ja.workspace_id AND p.membership_id = ja.membership_id
+      AND p.effective_from = (SELECT MAX(x.effective_from) FROM private_wages x WHERE x.workspace_id = ja.workspace_id AND x.membership_id = ja.membership_id AND x.effective_from <= ${day})
+    WHERE ja.workspace_id = ${workspaceId} AND ja.job_id = ${jobId}`));
+}
+
 jobs.get('/:jobId', async c => {
   const db = drizzle(c.env.DB);
   const { id } = await findJob(c);
   const { workspaceId, role } = c.var.member;
   const owner = role === 'owner';
   const extra = sql`, j.description, j.address_id, j.estimated_labor_minutes, j.total_labor_minutes, j.version, j.created_at, COALESCE(j.updated_at, j.created_at) AS updated_at, cu.email AS customer_email, cu.phone AS customer_phone`;
-  const [rows, team, notes, materials, costs, activity] = await Promise.all([
+  const [rows, team, notes, materials, costs, activity, labour] = await Promise.all([
     jobRows(db, c.var.member, sql`j.id = ${id}`, sql``, extra),
     db.all<JobDetail['team'][number]>(sql`SELECT m.id, u.display_name AS name, m.role FROM job_assignments ja JOIN memberships m ON m.id = ja.membership_id JOIN users u ON u.id = m.user_id WHERE ja.workspace_id = ${workspaceId} AND ja.job_id = ${id} ORDER BY u.display_name`),
     db.all<JobDetail['notes'][number]>(sql`SELECT n.id, n.body, u.display_name AS author, n.created_at FROM job_notes n JOIN users u ON u.id = n.author_user_id WHERE n.workspace_id = ${workspaceId} AND n.job_id = ${id} ORDER BY n.rowid DESC`),
     db.all<{ id: string; name: string; quantity: number; unit_cents: number | null; amount_cents: number; currency: string }>(sql`SELECT id, description AS name, COALESCE(quantity_milli, 1000) / 1000.0 AS quantity, unit_cents, amount_cents, currency FROM job_costs WHERE workspace_id = ${workspaceId} AND job_id = ${id} AND category = 'material' ORDER BY rowid`),
     owner ? db.all<Expense>(sql`${EXPENSES} WHERE k.workspace_id = ${workspaceId} AND k.job_id = ${id} ORDER BY k.rowid`) : null,
     activityRows(db, c.var.member, 50, id),
+    owner ? labourOf(db, workspaceId, id) : null,
   ]);
   return c.json<JobDetail>({
-    job: rows[0] as JobDetail['job'], team, notes, activity, costs,
+    job: rows[0] as JobDetail['job'], team, notes, activity, costs, labour,
     materials: materials.map(({ unit_cents, amount_cents, currency, ...m }) => (owner ? { ...m, unit_cents, amount_cents, currency } : m)),
   });
 });
@@ -154,7 +166,7 @@ jobs.put('/:jobId', requireManager, async c => {
   const job = await findJob(c);
   const stale = () => fail(409, 'Someone else changed this job. Reload it, then make your change again.');
   if (job.version !== input.version) stale();
-  const r = await resolve(c, input, job.customer_id);
+  const r = await resolve(c, input, job);
   const { workspaceId } = c.var.member;
   const { status, hold } = statusColumns(input.status);
   const before = await drizzle(c.env.DB).all<{ membership_id: string }>(sql`SELECT membership_id FROM job_assignments WHERE workspace_id = ${workspaceId} AND job_id = ${job.id}`);

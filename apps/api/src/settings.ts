@@ -2,19 +2,12 @@ import { Hono } from 'hono';
 import { drizzle } from 'drizzle-orm/d1';
 import { sql } from 'drizzle-orm';
 import { z } from 'zod';
-import { fitsTeam, type Notice, type Plan, type TeamMember } from '@tradegrid/shared';
+import { fitsTeam, type Notice, type Plan } from '@tradegrid/shared';
 import type { Env } from './env';
 import { batch } from './batch';
-import { audit, fail, readBody, requireManager, requireOwner, validTimezone } from './member';
-import { teamRows } from './queries';
+import { audit, fail, readBody, requireOwner, validTimezone } from './member';
 
 const settings = new Hono<Env>();
-
-settings.get('/team', requireManager, async c => {
-  const db = drizzle(c.env.DB);
-  const { timezone } = await db.get<{ timezone: string }>(sql`SELECT timezone FROM workspaces WHERE id = ${c.var.member.workspaceId}`);
-  return c.json<TeamMember[]>(await teamRows(db, c.var.member.workspaceId, timezone));
-});
 
 settings.put('/settings', requireOwner, async c => {
   const input = await readBody(c, z.object({

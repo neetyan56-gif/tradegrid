@@ -1,7 +1,7 @@
 import { Hono, type Context } from 'hono';
 import { drizzle } from 'drizzle-orm/d1';
 import { sql, type SQL } from 'drizzle-orm';
-import { addDays, canManage, JOB_STATUSES, localDate, parseTime, PERIODS, type InvoiceRow, type JobStatus, type Overview, type Period, type SearchResults } from '@tradegrid/shared';
+import { addDays, canManage, JOB_STATUSES, localDate, parseTime, PERIODS, type InvoiceRow, type JobStatus, type Overview, type Period, type SearchResults, type WorkDay, type WorkDayJob } from '@tradegrid/shared';
 import type { Env } from './env';
 import { contains, fail } from './member';
 import { activityRows, daysBetween, jobRows, localToday, OPEN, STATUS, teamRows, visibleJobs } from './queries';
@@ -73,6 +73,27 @@ async function moneyFor(c: Context<Env>, currency: string, timezone: string, tre
     outstanding: { count: unpaid.length, cents: unpaid.reduce((sum, i) => sum + Math.max(i.total_cents - i.paid_cents, 0), 0) },
   };
 }
+
+/** One person's own work, for anyone in the business: an owner sees only the jobs they are assigned to here, like everybody else. */
+overview.get('/my-day', async c => {
+  const db = drizzle(c.env.DB);
+  const member = c.var.member;
+  const { timezone } = await db.get<{ timezone: string }>(sql`SELECT timezone FROM workspaces WHERE id = ${member.workspaceId}`);
+  const today = localToday(timezone);
+  const { start, end } = daysBetween(today, today, timezone);
+  const count = (table: string, only = '') => sql.raw(`(SELECT COUNT(*) FROM ${table} x WHERE x.workspace_id = j.workspace_id AND x.job_id = j.id ${only})`);
+  const extra = sql`, j.description, cu.phone AS customer_phone, ${count('job_notes')} AS notes, ${count('job_costs', "AND x.category = 'material'")} AS materials,
+    (SELECT COUNT(*) FROM job_files x JOIN files f ON f.id = x.file_id WHERE x.workspace_id = j.workspace_id AND x.job_id = j.id AND x.category IS NOT NULL AND f.status = 'ready' AND f.visibility = 'assigned_team') AS photos`;
+  const own = { ...member, role: 'employee' as const };
+  const live = sql`j.archived_at IS NULL`;
+  const [open, upcoming, done] = await Promise.all([
+    // Unfinished work from earlier days stays on the list until someone closes it.
+    jobRows(db, own, sql`${live} AND (${STATUS} IN ('in_progress', 'on_hold') OR (${STATUS} = 'scheduled' AND j.scheduled_start < ${end}))`, sql`ORDER BY j.scheduled_start IS NULL, j.scheduled_start LIMIT 50`, extra),
+    jobRows(db, own, sql`${live} AND ${STATUS} = 'scheduled' AND j.scheduled_start >= ${end}`, sql`ORDER BY j.scheduled_start LIMIT 10`, extra),
+    jobRows(db, own, sql`${live} AND ${STATUS} = 'completed' AND j.completed_at >= ${start} AND j.completed_at < ${end}`, sql`ORDER BY j.completed_at DESC LIMIT 20`),
+  ]);
+  return c.json<WorkDay>({ today, open: open as WorkDayJob[], upcoming: upcoming as WorkDayJob[], done });
+});
 
 overview.get('/search', async c => {
   const q = (c.req.query('q') ?? '').trim().slice(0, 100);

@@ -224,7 +224,7 @@ test.describe('on a phone', () => {
   test('every page fits, and the menu, new job and camera are in reach', async ({ page }) => {
     await newBusiness(page);
     await addSampleData(page);
-    for (const path of ['', '/jobs', '/jobs/new', '/customers', '/customers/new', '/calendar', '/calendar?view=day', '/calendar?view=upcoming', '/calendar?view=sites', '/team', '/invoices', '/expenses', '/photos', '/photos?view=list', '/camera', '/walkthrough', '/inbox', '/marketplace', '/network', '/receptionist', '/vision', '/credits', '/settings', '/settings?section=subscription', '/help']) {
+    for (const path of ['', '/jobs', '/jobs/new', '/customers', '/customers/new', '/calendar', '/calendar?view=day', '/calendar?view=upcoming', '/calendar?view=sites', '/team', '/my-day', '/invoices', '/expenses', '/photos', '/photos?view=list', '/camera', '/walkthrough', '/inbox', '/marketplace', '/network', '/receptionist', '/vision', '/credits', '/settings', '/settings?section=subscription', '/help']) {
       await page.goto(`/app${path}`);
       await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
       await page.waitForLoadState('networkidle');

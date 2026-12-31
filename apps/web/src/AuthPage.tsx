@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { Link, Navigate, useSearchParams } from 'react-router-dom';
 import type { DemoAccount, SignInErrorCode } from '@tradegrid/shared';
 import SetupLayout from './SetupLayout';
-import { api, useSession } from './session';
+import { api, firstStop, pendingInvite, useSession } from './session';
 
 const SETUP = 'Sign-in is set up incorrectly on our side. Changing your password will not help. Please tell the TradeGrid team.';
 const AGAIN = 'Sign-in could not be completed. Please try again.';
@@ -55,7 +55,7 @@ export default function AuthPage({ register = false }: { register?: boolean }) {
   const demo = session?.mode === 'demo';
   useEffect(() => { if (demo && !register) api<DemoAccount[]>('/auth/demo/accounts').then(setAccounts, e => setError((e as Error).message)); }, [demo, register]);
 
-  if (session?.user) return <Navigate to={session.workspaces.length ? '/app' : '/onboarding'} replace />;
+  if (session?.user) return <Navigate to={session.workspaces.length && !pendingInvite.get() ? '/app' : firstStop()} replace />;
 
   async function demoSignIn(path: string, body: unknown) {
     setBusy(true); setError('');

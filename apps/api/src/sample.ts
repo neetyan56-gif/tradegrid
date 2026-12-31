@@ -7,6 +7,7 @@ import type { Env } from './env';
 import { batch } from './batch';
 import { audit, fail, requireOwner } from './member';
 import { localToday } from './queries';
+import { seatFree } from './team';
 
 /** Listed by address so that production, or any site added later, never has it by accident. */
 const ALLOWED = /^https:\/\/tradegrid-staging\.pages\.dev$|^http:\/\/localhost(:\d+)?$/;
@@ -34,6 +35,10 @@ const PHOTOS: [job: number, category: PhotoCategory, time: string, caption: stri
   [6, 'before', '09:10', 'Before any work'], [6, 'after', '11:50', 'Finished and cleaned up'], [7, 'before', '08:10', 'Before any work'], [7, 'issue', '10:30', 'Damage found behind the panel'], [7, 'progress', '13:00', 'Halfway through'], [7, 'after', '15:45', 'Finished and tested'],
   [9, 'before', '11:05', 'Before any work'], [9, 'after', '14:40', 'Finished'], [10, 'inspection', '16:10', 'Checked with the customer'],
 ];
+// Fictional team. They have no login, so nobody can sign in as them.
+const PEOPLE = [['Morgan Manager', 'manager', 'Site manager', 4200], ['Alex Fielder', 'employee', 'Senior technician', 3200], ['Sam Porter', 'employee', 'Apprentice', 2400]] as const;
+/** Who does each job: 0 is the owner who added the sample data, the rest are PEOPLE. */
+const CREW = [[0, 2], [0, 3], [0, 2, 3], [0, 2], [], [2], [2, 3], [3], [2, 3], [2]];
 const JOBS: SampleJob[] = [
   { status: 'in_progress', priority: 'high', day: 0, time: '09:00', hours: 2, actual: 1, materials: [['Main part', 1, 18900], ['Fittings', 2, 1450]] },
   { status: 'scheduled', day: 0, time: '14:00', hours: 3, materials: [['Repair kit', 1, 4200]] },
@@ -46,6 +51,8 @@ const JOBS: SampleJob[] = [
   { status: 'completed', day: -5, time: '11:00', hours: 4, actual: 4.5, materials: [['Main part', 1, 15800], ['Sealant', 2, 950]], mileage: 1500, invoice: { total: 96000, day: -4, paid: 40000, paidDay: -3 } },
   { status: 'completed', day: -2, time: '15:00', hours: 1.5, actual: 1.5, materials: [['Fittings', 4, 1450]], invoice: { total: 38500, day: -1 } },
 ];
+
+const keyFor = (workspaceId: string) => (kind: string, n: number | string) => `sample-${workspaceId}-${kind}-${n}`;
 
 const sample = new Hono<Env>();
 sample.use('*', requireStaging, requireOwner);
@@ -60,13 +67,17 @@ sample.post('/', async c => {
   const titles = TITLES[trade_id] ?? fail(422, 'There is no sample data for this industry yet');
   const today = localToday(timezone);
   const at = (day: number, time = '12:00') => toInstant(addDays(today, day), time, timezone);
-  const key = (kind: string, n: number | string) => `sample-${workspaceId}-${kind}-${n}`;
+  const key = keyFor(workspaceId);
   const user = c.var.user.id;
   // One statement per table, whatever the number of rows, to stay well inside the free plan's limit per request.
   const insert = (table: string, columns: string[], rows: unknown[][]) => sql`INSERT OR IGNORE INTO ${sql.raw(`${table}(${columns.join(', ')}) SELECT ${columns.map((_, i) => `json_extract(value, '$[${i}]')`).join(', ')}`)} FROM json_each(${JSON.stringify(rows)}) ORDER BY key`;
+  if (!await db.get(sql`SELECT 1 FROM memberships WHERE id = ${key('member', 1)}`) && !(await db.get<{ ok: number }>(sql`SELECT ${seatFree(workspaceId, new Date().toISOString(), PEOPLE.length)} AS ok`)).ok) fail(422, `Sample data includes ${PEOPLE.length} fictional team members, and your plan has too few free seats for them.`);
   const customerOf = (i: number) => key('customer', i % 5 + 1);
   const created = (j: SampleJob) => at(Math.min((j.day ?? 0) - 3, -1), '10:00');
   await batch(c.env.DB, [
+    insert('users', ['id', 'email_normalized', 'display_name'], PEOPLE.map(([name], i) => [key('user', i + 1), `${key('user', i + 1)}@example.invalid`, name])),
+    insert('memberships', ['id', 'workspace_id', 'user_id', 'role', 'job_title', 'phone'], PEOPLE.map(([, role, title], i) => [key('member', i + 1), workspaceId, key('user', i + 1), role, title, `416-555-011${i + 1}`])),
+    insert('private_wages', ['id', 'workspace_id', 'membership_id', 'hourly_cents', 'currency', 'effective_from'], PEOPLE.map(([, , , cents], i) => [key('wage', i + 1), workspaceId, key('member', i + 1), cents, currency, addDays(today, -60)])),
     insert('customers', ['id', 'workspace_id', 'name', 'company_name', 'email', 'phone', 'notes', 'primary_address_id'], CUSTOMERS.map(([name, company], i) => [key('customer', i + 1), workspaceId, name, company, `${name.split(' ')[0]!.toLowerCase()}@example.com`, `416-555-010${i + 1}`, 'Fictional customer for demonstrations.', key('address', i + 1)])),
     insert('customer_addresses', ['id', 'workspace_id', 'customer_id', 'address_line', 'city', 'region', 'country', 'latitude', 'longitude'], CUSTOMERS.map(([, , line, lat, lon], i) => [key('address', i + 1), workspaceId, key('customer', i + 1), line, 'Sampleton', 'ON', 'CA', lat, lon])),
     insert('jobs', ['id', 'workspace_id', 'number', 'customer_id', 'address_id', 'title', 'description', 'category', 'priority', 'status', 'hold_state', 'scheduled_start', 'scheduled_end', 'estimated_labor_minutes', 'total_labor_minutes', 'completed_at', 'created_at'], JOBS.map((j, i) => {
@@ -74,7 +85,7 @@ sample.post('/', async c => {
       const end = start && new Date(Date.parse(start) + j.hours * 3_600_000).toISOString();
       return [key('job', i + 1), workspaceId, last + i + 1, customerOf(i), key('address', i % 5 + 1), `${CUSTOMERS[i % 5]![1]} — ${titles[i]}`, 'Fictional job for demonstrations.', titles[i]!.includes('nspection') ? 'Inspection' : titles[i]!.includes('maintenance') ? 'Maintenance' : 'Service call', j.priority ?? 'normal', j.status, j.hold ?? null, start, end, j.hours * 60, (j.actual ?? 0) * 60, j.status === 'completed' ? end : null, created(j)];
     })),
-    insert('job_assignments', ['id', 'workspace_id', 'job_id', 'membership_id'], JOBS.flatMap((j, i) => (j.hold ? [] : [[key('assignment', i + 1), workspaceId, key('job', i + 1), me]]))),
+    insert('job_assignments', ['id', 'workspace_id', 'job_id', 'membership_id'], CREW.flatMap((crew, i) => crew.map(p => [key('assignment', `${i + 1}-${p}`), workspaceId, key('job', i + 1), p ? key('member', p) : me]))),
     insert('job_status_events', ['id', 'workspace_id', 'job_id', 'actor_user_id', 'status', 'created_at'], JOBS.map((j, i) => [key('event', i + 1), workspaceId, key('job', i + 1), user, j.hold ?? j.status, j.status === 'completed' ? at(j.day!, '17:00') : created(j)])),
     insert('job_notes', ['id', 'workspace_id', 'job_id', 'author_user_id', 'body', 'created_at'], [[key('note', 1), workspaceId, key('job', 1), user, 'Customer asked us to use the side door.', created(JOBS[0]!)]]),
     insert('job_costs', ['id', 'workspace_id', 'job_id', 'category', 'amount_cents', 'currency', 'description', 'quantity_milli', 'unit_cents', 'created_at'], JOBS.flatMap((j, i) => {
@@ -95,6 +106,7 @@ sample.post('/', async c => {
 sample.delete('/', async c => {
   const { workspaceId } = c.var.member;
   const db = drizzle(c.env.DB);
+  const key = keyFor(workspaceId);
   const mine = sql`workspace_id = ${workspaceId} AND substr(id, 1, 7) = 'sample-'`;
   const added = (table: string) => sql.raw(`EXISTS (SELECT 1 FROM ${table} x WHERE x.workspace_id = jobs.workspace_id AND x.job_id = jobs.id AND substr(x.id, 1, 7) <> 'sample-')`);
   const removable = sql`SELECT id FROM jobs WHERE ${mine} AND NOT (${sql.join(['job_notes', 'job_costs', 'job_files', 'job_reports', 'receipts', 'quotes', 'invoices'].map(added), sql` OR `)})`;
@@ -112,6 +124,11 @@ sample.delete('/', async c => {
     sql`DELETE FROM jobs WHERE workspace_id = ${workspaceId} AND id IN (${removable})`,
     sql`DELETE FROM customer_addresses WHERE workspace_id = ${workspaceId} AND customer_id IN (${unusedCustomer})`,
     sql`DELETE FROM customers WHERE workspace_id = ${workspaceId} AND id IN (${unusedCustomer})`,
+    // The fictional team goes completely, also from real jobs they were tried out on.
+    ...['job_assignments', 'private_wages'].map(table => sql`DELETE FROM ${sql.raw(table)} WHERE workspace_id = ${workspaceId} AND substr(membership_id, 1, 7) = 'sample-'`),
+    sql`DELETE FROM notifications WHERE workspace_id = ${workspaceId} AND substr(user_id, 1, 7) = 'sample-'`,
+    sql`DELETE FROM memberships WHERE ${mine}`,
+    sql`DELETE FROM users WHERE substr(id, 1, ${key('user', '').length}) = ${key('user', '')}`,
     audit(c, 'sample.removed', 'workspace', workspaceId),
   ]);
   return c.json(await db.get(sql`SELECT (SELECT COUNT(*) FROM jobs WHERE ${mine}) AS keptJobs, (SELECT COUNT(*) FROM customers WHERE ${mine}) AS keptCustomers`));

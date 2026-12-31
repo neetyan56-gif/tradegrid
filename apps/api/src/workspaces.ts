@@ -16,6 +16,7 @@ import settings from './settings';
 import sample from './sample';
 import photos from './photos';
 import reports from './reports';
+import team from './team';
 
 const onboardingSchema = z.object({
   name: z.string().trim().min(1, 'Enter your business name').max(120),
@@ -86,7 +87,7 @@ workspaces.post('/', requireUser, async c => {
 
 // Everything below one business needs a login and an active membership, including routes added later.
 workspaces.use('/:workspaceId/*', requireUser, requireMember);
-for (const [path, routes] of Object.entries({ 'jobs/:jobId/reports': reports, jobs, customers, photos, 'sample-data': sample })) workspaces.route(`/:workspaceId/${path}`, routes);
+for (const [path, routes] of Object.entries({ 'jobs/:jobId/reports': reports, jobs, customers, photos, team, 'sample-data': sample })) workspaces.route(`/:workspaceId/${path}`, routes);
 for (const routes of [money, overview, settings]) workspaces.route('/:workspaceId', routes);
 
 workspaces.get('/:workspaceId/dashboard', async c => {

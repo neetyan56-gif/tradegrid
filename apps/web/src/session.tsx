@@ -11,6 +11,16 @@ export async function api<T>(path: string, body?: unknown, method = body === und
   return data as T;
 }
 
+/** An invitation opened before logging in waits here, in this tab only, until the person is back. */
+const INVITE = 'tradegrid-invite';
+export const pendingInvite = {
+  get: () => { try { return sessionStorage.getItem(INVITE); } catch { return null; } },
+  set: (token: string) => { try { sessionStorage.setItem(INVITE, token); } catch { /* the link can be opened again after logging in */ } },
+  clear: () => { try { sessionStorage.removeItem(INVITE); } catch { /* nothing was kept */ } },
+};
+/** Where a person without a business belongs: on their invitation if they came with one, else setting up their own. */
+export const firstStop = () => (pendingInvite.get() ? '/invite' : '/onboarding');
+
 type SessionState = { session: SessionInfo | null; error: string; refresh: () => Promise<void> };
 const SessionContext = createContext<SessionState | null>(null);
 export const useSession = () => use(SessionContext)!;
@@ -72,13 +82,15 @@ export function useAction() {
   return { busy, error, run };
 }
 
-export function SignOutButton({ className }: { className: string }) {
+export function SignOutButton({ className, keepInvite }: { className: string; keepInvite?: boolean }) {
   const [state, setState] = useState<'idle' | 'busy' | 'failed'>('idle');
   async function signOut() {
     setState('busy');
     try {
       const { redirectTo } = await api<{ redirectTo: string }>('/auth/logout', {});
+      const invite = keepInvite && pendingInvite.get();
       sessionStorage.clear();
+      if (invite) pendingInvite.set(invite);
       window.location.assign(redirectTo);
     } catch { setState('failed'); }
   }
@@ -102,5 +114,5 @@ export function RequireWorkspace() {
   const { session } = useSession();
   if (!session) return <Waiting />;
   if (!session.user) return <Navigate to="/login?error=signed_out" replace />;
-  return session.workspaces.length ? <Outlet /> : <Navigate to="/onboarding" replace />;
+  return session.workspaces.length ? <Outlet /> : <Navigate to={firstStop()} replace />;
 }

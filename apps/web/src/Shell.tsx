@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { Building2, Camera, Check, ChevronDown, ChevronsUpDown, ClipboardCheck, FileText, Grid2X2, LogOut, Menu as MenuIcon, PanelLeftClose, PanelLeftOpen, Plus, Receipt, Search, Settings, ShieldCheck, UserRound, BriefcaseBusiness, CalendarDays, LayoutDashboard } from 'lucide-react';
+import { Building2, Camera, Check, ChevronDown, ChevronsUpDown, ClipboardCheck, FileText, Grid2X2, HardHat, LogOut, Menu as MenuIcon, PanelLeftClose, PanelLeftOpen, Plus, Receipt, Search, Settings, ShieldCheck, UserRound, UsersRound, BriefcaseBusiness, CalendarDays, LayoutDashboard } from 'lucide-react';
 import { jobNumber, type Notice, type SearchResults } from '@tradegrid/shared';
 import { useBusiness } from './business';
 import { dayAndTime, initials } from './format';
@@ -24,7 +24,7 @@ function SidebarLink({ item, narrow }: { item: NavItem; narrow: boolean }) {
   return <li>{narrow ? <Tooltip text={label}>{link}</Tooltip> : link}</li>;
 }
 function Sidebar({ narrow = false }: { narrow?: boolean }) {
-  const { role, info } = useBusiness();
+  const { role, info, manager } = useBusiness();
   const { session } = useSession();
   const [preferences, save] = usePreferences();
   return <>
@@ -35,7 +35,7 @@ function Sidebar({ narrow = false }: { narrow?: boolean }) {
         {!closed && <ul className="space-y-0.5">{items.map(item => <SidebarLink key={item.to} item={item} narrow={narrow} />)}</ul>}</div>;
     })}</nav>
     <div className={`border-t border-white/10 pt-3 text-sm ${narrow ? 'grid justify-items-center gap-2' : ''}`}>
-      {!narrow && <Link to="/app/settings?section=subscription" className="mb-2 flex items-center justify-between gap-2 rounded-md bg-white/5 px-3 py-2 hover:bg-white/10"><span className="font-medium">{info.subscription.plan_name} plan</span><span className="text-xs text-slate-300">{info.subscription.status === 'demo' ? 'Demo' : info.subscription.status}</span></Link>}
+      {!narrow && manager && <Link to="/app/settings?section=subscription" className="mb-2 flex items-center justify-between gap-2 rounded-md bg-white/5 px-3 py-2 hover:bg-white/10"><span className="font-medium">{info.subscription.plan_name} plan</span><span className="text-xs text-slate-300">{info.subscription.status === 'demo' ? 'Demo' : info.subscription.status}</span></Link>}
       <div className="flex min-w-0 items-center gap-3 px-1"><span className="rounded-full ring-1 ring-white/25"><Avatar text={initials(session!.user!.displayName)} /></span>
         {!narrow && <div className="min-w-0 flex-1"><p className="truncate font-medium">{session!.user!.displayName}</p><p className="text-xs text-slate-300 capitalize">{role}</p></div>}</div>
       {!narrow && <div className="mt-1 flex items-center justify-between gap-2 px-1 text-slate-300"><Link to="/app/settings?section=security" className="flex min-h-9 items-center underline-offset-4 hover:text-white hover:underline">Account settings</Link><span className="text-right"><SignOutButton className="min-h-9 cursor-pointer underline-offset-4 hover:text-white hover:underline" /></span></div>}
@@ -88,7 +88,7 @@ function CreateItems() {
   const { owner, manager } = useBusiness();
   return <>
     {manager && <><Link to="/app/jobs/new" className={menuItem}><BriefcaseBusiness size={16} aria-hidden />New job</Link><Link to="/app/customers/new" className={menuItem}><UserRound size={16} aria-hidden />New customer</Link></>}
-    {owner && <><Link to="/app/expenses?add=1" className={menuItem}><Receipt size={16} aria-hidden />Add expense</Link><Link to="/app/invoices" className={menuItem}><FileText size={16} aria-hidden /><span className="flex-1">New invoice</span><PreviewTag /></Link></>}
+    {owner && <><Link to="/app/team" className={menuItem}><UsersRound size={16} aria-hidden />Invite employee</Link><Link to="/app/expenses?add=1" className={menuItem}><Receipt size={16} aria-hidden />Add expense</Link><Link to="/app/invoices" className={menuItem}><FileText size={16} aria-hidden /><span className="flex-1">New invoice</span><PreviewTag /></Link></>}
     <Link to="/app/camera" className={menuItem}><Camera size={16} aria-hidden />Capture work photo</Link><Link to="/app/walkthrough" className={menuItem}><ClipboardCheck size={16} aria-hidden />Start a walkthrough</Link></>;
 }
 function Notifications() {
@@ -106,7 +106,8 @@ function Notifications() {
 const DETAIL_NAMES: Record<string, string> = { new: 'New', edit: 'Edit' };
 function Crumbs() {
   const { pathname } = useLocation();
-  const item = NAVIGATION.flatMap(s => s.items).filter(i => pathname === i.to || (i.to !== '/app' && pathname.startsWith(`${i.to}/`))).at(0);
+  const { role } = useBusiness();
+  const item = [...navFor(role), ...NAVIGATION].flatMap(s => s.items).filter(i => pathname === i.to || (i.to !== '/app' && pathname.startsWith(`${i.to}/`))).at(0);
   const rest = item ? pathname.slice(item.to.length).split('/').filter(Boolean) : [];
   const last = rest.at(-1);
   const detail = last && (DETAIL_NAMES[last] ?? 'Details');
@@ -161,7 +162,7 @@ export default function Shell() {
       <main id="main" ref={main} tabIndex={-1} className="mx-auto w-full max-w-[90rem] flex-1 p-4 pb-24 outline-none md:p-6 md:pb-10"><Outlet /></main>
     </div>
     <nav aria-label="Shortcuts" className="fixed inset-x-0 bottom-0 z-20 flex border-t border-slate-200 bg-white pb-[env(safe-area-inset-bottom)] md:hidden">
-      <TabLink to="/app" label="Dashboard"><LayoutDashboard size={20} aria-hidden /></TabLink><TabLink to="/app/calendar" label="Calendar"><CalendarDays size={20} aria-hidden /></TabLink>
+      <TabLink to="/app" label={manager ? 'Dashboard' : 'My day'}>{manager ? <LayoutDashboard size={20} aria-hidden /> : <HardHat size={20} aria-hidden />}</TabLink><TabLink to="/app/calendar" label="Calendar"><CalendarDays size={20} aria-hidden /></TabLink>
       {manager && <Link to="/app/jobs/new" className="flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 text-xs font-semibold"><span className="grid h-7 w-11 place-items-center rounded-full bg-emerald-brand text-white"><Plus size={20} aria-hidden /></span>New job</Link>}
       <TabLink to="/app/camera" label="Camera"><Camera size={20} aria-hidden /></TabLink><TabLink to="/app/jobs" label="Jobs"><BriefcaseBusiness size={20} aria-hidden /></TabLink>
     </nav>
