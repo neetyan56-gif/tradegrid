@@ -85,6 +85,7 @@ test('a session that ends mid-way leads back to login and keeps the draft', asyn
   await heading(page, 'Ready to create your workspace');
   await page.getByRole('button', { name: 'Create workspace' }).click();
   await heading(page, 'Sample Sparks');
+  await page.waitForLoadState('networkidle'); // or a request still on its way leads to login before the clicks below
   await context.clearCookies({ name: '__Host-tg_session' });
   await page.getByRole('link', { name: 'Marketplace' }).click();
   await page.getByRole('link', { name: 'Dashboard', exact: true }).click();

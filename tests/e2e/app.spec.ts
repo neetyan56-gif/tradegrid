@@ -183,6 +183,7 @@ const session = await page.evaluate(() => fetch('/api/v1/auth/session').then(r =
 
 test('a session that ends while working leads back to login', async ({ page, context }) => {
   await newBusiness(page);
+  await page.waitForLoadState('networkidle');
   await context.clearCookies({ name: '__Host-tg_session' });
   await page.getByRole('navigation', { name: 'Main navigation' }).getByRole('link', { name: 'Jobs' }).click();
   await expect(alert(page)).toContainText('You are not logged in');
