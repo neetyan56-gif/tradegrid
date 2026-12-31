@@ -88,7 +88,7 @@ function CreateItems() {
   const { owner, manager } = useBusiness();
   return <>
     {manager && <><Link to="/app/jobs/new" className={menuItem}><BriefcaseBusiness size={16} aria-hidden />New job</Link><Link to="/app/customers/new" className={menuItem}><UserRound size={16} aria-hidden />New customer</Link></>}
-    {owner && <><Link to="/app/team" className={menuItem}><UsersRound size={16} aria-hidden />Invite employee</Link><Link to="/app/expenses?add=1" className={menuItem}><Receipt size={16} aria-hidden />Add expense</Link><Link to="/app/invoices" className={menuItem}><FileText size={16} aria-hidden /><span className="flex-1">New invoice</span><PreviewTag /></Link></>}
+    {owner && <><Link to="/app/team" className={menuItem}><UsersRound size={16} aria-hidden />Invite employee</Link><Link to="/app/expenses?add=1" className={menuItem}><Receipt size={16} aria-hidden />Add expense</Link><Link to="/app/invoices/new" className={menuItem}><FileText size={16} aria-hidden />New invoice</Link></>}
     <Link to="/app/camera" className={menuItem}><Camera size={16} aria-hidden />Capture work photo</Link><Link to="/app/walkthrough" className={menuItem}><ClipboardCheck size={16} aria-hidden />Start a walkthrough</Link></>;
 }
 function Notifications() {
@@ -103,7 +103,7 @@ function Notifications() {
   </Menu>;
 }
 
-const DETAIL_NAMES: Record<string, string> = { new: 'New', edit: 'Edit' };
+const DETAIL_NAMES: Record<string, string> = { new: 'New', edit: 'Edit', scan: 'Scan receipt' };
 function Crumbs() {
   const { pathname } = useLocation();
   const { role } = useBusiness();

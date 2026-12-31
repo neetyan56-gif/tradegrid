@@ -9,7 +9,8 @@ import Dashboard from './Dashboard';
 import Job from './Job';
 import JobForm from './JobForm';
 import Jobs from './Jobs';
-import { Expenses, Invoices } from './Money';
+import { EditInvoice, InvoicePage, NewInvoice } from './Invoice';
+import { Expenses, Invoices, ScanReceipt } from './Money';
 import Onboarding from './Onboarding';
 import { Help, InboxPreview, Marketplace, NetworkPreview, NotFound, Receptionist, Vision } from './Previews';
 import CameraPage from './CameraPage';
@@ -53,7 +54,7 @@ export default function App() {
       <Route index element={<Start />} /><Route path="my-day" element={<MyDay />} />
       <Route path="jobs" element={<Jobs />} /><Route path="jobs/new" element={<JobForm key="new" />} /><Route path="jobs/:jobId" element={<Job />} /><Route path="jobs/:jobId/edit" element={<JobForm />} />
       <Route path="customers" element={<Customers />} /><Route path="customers/new" element={<CustomerEditor key="new" />} /><Route path="customers/:customerId" element={<Customer />} /><Route path="customers/:customerId/edit" element={<CustomerEditor />} />
-      <Route path="calendar" element={<Calendar />} /><Route path="team" element={<Team />} /><Route path="team/:memberId" element={<TeamMemberPage />} /><Route path="invoices" element={<Invoices />} /><Route path="expenses" element={<Expenses />} />
+      <Route path="calendar" element={<Calendar />} /><Route path="team" element={<Team />} /><Route path="team/:memberId" element={<TeamMemberPage />} /><Route path="invoices" element={<Invoices />} /><Route path="invoices/new" element={<NewInvoice />} /><Route path="invoices/:invoiceId" element={<InvoicePage />} /><Route path="invoices/:invoiceId/edit" element={<EditInvoice />} /><Route path="expenses" element={<Expenses />} /><Route path="expenses/scan" element={<ScanReceipt />} />
       <Route path="photos" element={<CompanyPhotos />} /><Route path="inbox" element={<InboxPreview />} /><Route path="marketplace" element={<Marketplace />} /><Route path="network" element={<NetworkPreview />} /><Route path="receptionist" element={<Receptionist />} /><Route path="vision" element={<Vision />} />
       <Route path="credits" element={<Credits />} /><Route path="settings" element={<Settings />} /><Route path="help" element={<Help />} /><Route path="*" element={<NotFound />} />
     </Route></Route></Route></Route>

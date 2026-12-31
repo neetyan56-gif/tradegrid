@@ -3,7 +3,7 @@ import { HTTPException } from 'hono/http-exception';
 import { drizzle } from 'drizzle-orm/d1';
 import { sql } from 'drizzle-orm';
 import type { Context } from 'hono';
-import type { z } from 'zod';
+import { z } from 'zod';
 import { canManage, type Role } from '@tradegrid/shared';
 import type { Env } from './env';
 
@@ -37,6 +37,7 @@ export const pageOf = (c: Context<Env>, size: number) => {
   const page = Math.min(Math.max(Math.trunc(Number(c.req.query('page'))) || 1, 1), 10_000);
   return { page, pageSize: size, limit: sql`LIMIT ${size} OFFSET ${(page - 1) * size}` };
 };
+export const daySchema = z.string().regex(/^20\d\d-\d\d-\d\d$/, 'Choose a valid date').refine(d => !Number.isNaN(Date.parse(d)) && new Date(d).toISOString().startsWith(d), 'Choose a valid date');
 export const validTimezone = (tz: string) => { try { new Intl.DateTimeFormat('en', { timeZone: tz }); return true; } catch { return false; } };
 /** A plain "contains" search. Unlike LIKE, typing % or _ finds those characters. */
 export const contains = (columns: string[], text: string) => sql`(${sql.join(columns.map(column => sql`instr(lower(COALESCE(${sql.raw(column)}, '')), ${text.toLowerCase()}) > 0`), sql` OR `)})`;

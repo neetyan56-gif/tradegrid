@@ -1,6 +1,6 @@
 import { sql, type SQL } from 'drizzle-orm';
 import type { DrizzleD1Database } from 'drizzle-orm/d1';
-import { addDays, canManage, localDate, toInstant, type Activity, type JobRow, type TeamMember } from '@tradegrid/shared';
+import { addDays, canManage, labourCost, localDate, parseTime, toInstant, type Activity, type JobRow, type TeamMember } from '@tradegrid/shared';
 import type { Env } from './env';
 import { isSample } from './member';
 
@@ -9,7 +9,7 @@ type Member = Env['Variables']['member'];
 /** The status people see. New request and On hold are kept beside jobs.status, whose allowed values are fixed. */
 export const STATUS = sql.raw(`COALESCE(j.hold_state, CASE j.status WHEN 'arrived' THEN 'in_progress' ELSE j.status END)`);
 export const OPEN = sql`${STATUS} NOT IN ('completed', 'cancelled')`;
-const ADDRESS = sql.raw(`NULLIF(a.address_line || COALESCE(', ' || a.city, '') || COALESCE(', ' || a.region, '') || COALESCE(' ' || a.postal_code, ''), '')`);
+export const ADDRESS = sql.raw(`NULLIF(a.address_line || COALESCE(', ' || a.city, '') || COALESCE(', ' || a.region, '') || COALESCE(' ' || a.postal_code, ''), '')`);
 
 /** Use in every query that reads jobs. It limits the rows to one business, and employees to their own jobs. */
 export const visibleJobs = ({ id, workspaceId, role }: Member) => sql`j.workspace_id = ${workspaceId}${canManage(role) ? sql`` : sql` AND EXISTS (SELECT 1 FROM job_assignments mine WHERE mine.workspace_id = j.workspace_id AND mine.job_id = j.id AND mine.membership_id = ${id})`}`;
@@ -45,8 +45,18 @@ export const activityRows = (db: DrizzleD1Database, member: Member, limit: numbe
     SELECT * FROM (SELECT created_at AS at, rowid AS seq, actor_user_id, 'job.status' AS action, status, note, 'job' AS entity, job_id AS entity_id FROM job_status_events
       WHERE workspace_id = ${member.workspaceId}${jobId ? sql` AND job_id = ${jobId}` : sql``} ${newest(jobId)} LIMIT ${limit})
     UNION ALL SELECT * FROM (SELECT created_at, rowid, actor_user_id, action, NULL, NULL, entity_type, entity_id FROM audit_logs
-      WHERE workspace_id = ${member.workspaceId}${jobId ? sql` AND entity_type = 'job' AND entity_id = ${jobId}` : sql``}${member.role === 'owner' ? sql`` : sql` AND action NOT LIKE 'expense.%' AND action NOT LIKE 'wage.%'`} ${newest(jobId)} LIMIT ${limit})
+      WHERE workspace_id = ${member.workspaceId}${jobId ? sql` AND entity_type = 'job' AND entity_id = ${jobId}` : sql``}${member.role === 'owner' ? sql`` : sql` AND substr(action, 1, instr(action, '.')) NOT IN ('expense.', 'wage.', 'invoice.', 'payment.', 'billing.')`} ${newest(jobId)} LIMIT ${limit})
   ) e LEFT JOIN users u ON u.id = e.actor_user_id
     LEFT JOIN jobs j ON e.entity = 'job' AND j.workspace_id = ${member.workspaceId} AND j.id = e.entity_id
     LEFT JOIN customers cu ON e.entity = 'customer' AND cu.workspace_id = ${member.workspaceId} AND cu.id = e.entity_id
   ORDER BY datetime(e.at) DESC, e.seq DESC LIMIT ${limit}`);
+
+/** Uses the rates that applied on the day of the work. */
+export async function labourOf(db: DrizzleD1Database, workspaceId: string, jobId: string) {
+  const job = await db.get<{ minutes: number; at: string | null; timezone: string }>(sql`SELECT j.total_labor_minutes AS minutes, COALESCE(j.completed_at, j.scheduled_start) AS at, w.timezone FROM jobs j JOIN workspaces w ON w.id = j.workspace_id WHERE j.workspace_id = ${workspaceId} AND j.id = ${jobId}`);
+  const day = localDate(job.at ? parseTime(job.at) : Date.now(), job.timezone);
+  return labourCost(job.minutes, await db.all<{ hourly_cents: number | null; currency: string | null }>(sql`SELECT p.hourly_cents, p.currency FROM job_assignments ja
+    LEFT JOIN private_wages p ON p.workspace_id = ja.workspace_id AND p.membership_id = ja.membership_id
+      AND p.effective_from = (SELECT MAX(x.effective_from) FROM private_wages x WHERE x.workspace_id = ja.workspace_id AND x.membership_id = ja.membership_id AND x.effective_from <= ${day})
+    WHERE ja.workspace_id = ${workspaceId} AND ja.job_id = ${jobId}`));
+}

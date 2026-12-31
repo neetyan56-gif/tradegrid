@@ -1,28 +1,30 @@
 import { useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { Bell, FlaskConical, ShieldCheck, SlidersHorizontal, Store, UsersRound, WalletCards } from 'lucide-react';
-import type { Dashboard, Notice } from '@tradegrid/shared';
+import { Bell, FileText, FlaskConical, ShieldCheck, SlidersHorizontal, Store, UsersRound, WalletCards } from 'lucide-react';
+import type { BillingSettings, Dashboard, Notice } from '@tradegrid/shared';
 import { useBusiness } from './business';
-import { dayAndTime, fullDate, plural } from './format';
+import { pictureFrom } from './cameraStage';
+import { dayAndTime, fullDate, plural, toCents } from './format';
+import { readTaxes, TaxFields, taxText } from './Invoice';
 import { api, SignOutButton, useAction, useApi, useSession } from './session';
 import { FEATURE_TEXT } from './trades';
 import { ConfirmDialog, EmptyState, FormError, Loaded, PageHeader, Panel, SelectField, TextArea, TextField, toast } from './ui';
 import { priceLabel, useCatalog } from './useCatalog';
 import { fieldError } from './Customers';
 
-const SECTIONS = [['business', 'Business profile', Store], ['features', 'Feature preferences', SlidersHorizontal], ['subscription', 'Subscription', WalletCards], ['team', 'Team and permissions', UsersRound], ['security', 'Account and security', ShieldCheck], ['notifications', 'Notifications', Bell], ['sample', 'Sample data', FlaskConical]] as const;
+const SECTIONS = [['business', 'Business profile', Store], ['billing', 'Invoices', FileText], ['features', 'Feature preferences', SlidersHorizontal], ['subscription', 'Subscription', WalletCards], ['team', 'Team and permissions', UsersRound], ['security', 'Account and security', ShieldCheck], ['notifications', 'Notifications', Bell], ['sample', 'Sample data', FlaskConical]] as const;
 
 export function Settings() {
   const { owner, manager, path } = useBusiness();
   const [params] = useSearchParams();
   // The server decides where sample data exists. Production answers 404, and the section stays hidden.
   const sample = useApi<{ jobs: number }>(path('/sample-data'));
-  const sections = SECTIONS.filter(([id]) => (!manager ? ['security', 'notifications'].includes(id) : id === 'sample' ? owner && sample.data : true));
+  const sections = SECTIONS.filter(([id]) => (!manager ? ['security', 'notifications'].includes(id) : id === 'sample' ? owner && sample.data : id !== 'billing' || owner));
   const active = sections.find(([id]) => id === params.get('section'))?.[0] ?? sections[0]![0];
   return <><PageHeader title="Settings" />
     <div className="grid items-start gap-5 lg:grid-cols-[15rem_1fr]">
       <nav aria-label="Settings sections" className="flex gap-1 overflow-x-auto lg:flex-col">{sections.map(([id, label, Icon]) => <Link key={id} to={`?section=${id}`} replace aria-current={active === id ? 'page' : undefined} className={`flex min-h-10 shrink-0 items-center gap-3 rounded-md px-3 text-sm ${active === id ? 'bg-white font-semibold ring-1 ring-slate-200' : 'text-slate-700 hover:bg-white'}`}><Icon size={16} aria-hidden />{label}</Link>)}</nav>
-      <div className="min-w-0 max-w-3xl">{{ business: <BusinessProfile />, features: <FeaturePreferences />, subscription: <Subscription />, team: <Permissions />, security: <Security />, notifications: <NotificationSettings />, sample: sample.data ? <SampleData jobs={sample.data.jobs} reload={sample.reload} /> : null }[active]}</div>
+      <div className="min-w-0 max-w-3xl">{{ business: <BusinessProfile />, billing: <Billing />, features: <FeaturePreferences />, subscription: <Subscription />, team: <Permissions />, security: <Security />, notifications: <NotificationSettings />, sample: sample.data ? <SampleData jobs={sample.data.jobs} reload={sample.reload} /> : null }[active]}</div>
     </div></>;
 }
 
@@ -46,6 +48,40 @@ function BusinessProfile() {
       <TextField label="Team size" type="number" min={1} value={d.teamSize} error={at('teamSize')} onChange={e => set({ teamSize: e.target.value })} /></div>
     <FormError error={error} />{owner ? <button className="button">{busy ? 'Saving…' : 'Save changes'}</button> : <p className="text-sm text-slate-600">Only the owner can change these.</p>}
   </fieldset></form></Panel>;
+}
+
+function Billing() {
+  const { path } = useBusiness();
+  const state = useApi<BillingSettings>(path('/billing'));
+  return <Loaded state={state} what="invoice details">{b => <BillingForm b={b} />}</Loaded>;
+}
+const LOGO_SIDE = 480;
+function BillingForm({ b }: { b: BillingSettings }) {
+  const { path, currency } = useBusiness();
+  // A rate set in another currency is not carried over: 95 CAD is not 95 USD.
+  const [d, setDraft] = useState({ email: b.email, phone: b.phone, address: b.address, taxNumber: b.taxNumber, rate: b.labourRateCents !== null && b.labourRateCurrency === currency ? (b.labourRateCents / 100).toFixed(2) : '', terms: String(b.termsDays), notes: b.notes, logo: b.logo });
+  const [taxes, setTaxes] = useState(() => taxText(b.taxes));
+  const { busy, error, run } = useAction();
+  const picture = useAction();
+  // From the latest draft: a logo that is ready late must not undo what was typed meanwhile, or be undone by it.
+  const set = (changes: Partial<typeof d>) => setDraft(now => ({ ...now, ...changes }));
+  const at = (name: string) => fieldError(error, name);
+  const choose = (file: File) => void picture.run(async () => { const bytes = new Uint8Array(await (await pictureFrom(file, LOGO_SIDE)).arrayBuffer()); set({ logo: btoa(Array.from(bytes, x => String.fromCharCode(x)).join('')) }); });
+  const submit = (e: FormEvent) => { e.preventDefault(); void run(async () => {
+    const labourRateCents = d.rate.trim() ? toCents(d.rate) : null;
+    if (d.rate.trim() && labourRateCents === null) throw Object.assign(new Error('Enter an amount such as 95.00'), { field: 'labourRateCents' });
+    await api(path('/billing'), { email: d.email, phone: d.phone, address: d.address, taxNumber: d.taxNumber, labourRateCents, taxes: readTaxes(taxes), termsDays: d.terms.trim() ? Number(d.terms) : null, notes: d.notes, logo: d.logo }, 'PUT');
+    toast('Invoice details saved');
+  }); };
+  return <Panel title="Invoices"><form noValidate onSubmit={submit}><fieldset disabled={busy} className="space-y-5"><p className="text-sm text-slate-600">Used on new invoices and drafts. An invoice that was already sent keeps the details it was sent with.</p>
+    <div><p className="label">Logo</p><div className="mt-2 flex flex-wrap items-center gap-4">{d.logo && <img src={`data:image/jpeg;base64,${d.logo}`} alt="Your logo" className="max-h-20 max-w-52 rounded border border-slate-200 bg-white object-contain p-1" />}<label className="button-quiet cursor-pointer focus-within:outline-3 focus-within:outline-emerald-brand">{d.logo ? 'Change logo' : 'Choose a logo'}<input type="file" accept="image/*" className="sr-only" onChange={e => { const file = e.target.files?.[0]; e.target.value = ''; if (file) choose(file); }} /></label>{d.logo && <button type="button" className="button-quiet" onClick={() => set({ logo: null })}>Remove</button>}</div>{(picture.error || at('logo')) && <p role="alert" className="mt-1 text-sm font-medium text-red-800">{picture.error?.message ?? at('logo')}</p>}</div>
+    <div className="grid gap-4 sm:grid-cols-2"><TextField label="Email on invoices" optional type="email" maxLength={200} value={d.email} error={at('email')} onChange={e => set({ email: e.target.value })} /><TextField label="Phone on invoices" optional type="tel" maxLength={40} value={d.phone} error={at('phone')} onChange={e => set({ phone: e.target.value })} /></div>
+    <TextArea label="Business address" optional rows={2} maxLength={400} value={d.address} error={at('address')} onChange={e => set({ address: e.target.value })} />
+    <div className="grid gap-4 sm:grid-cols-2"><TextField label={`Customer rate per hour (${currency})`} optional inputMode="decimal" hint="What customers pay for labour. Wages are kept separately, on Team." value={d.rate} error={at('labourRateCents')} onChange={e => set({ rate: e.target.value })} /><TextField label="Days until payment is due" type="number" min={0} max={365} value={d.terms} error={at('termsDays')} onChange={e => set({ terms: e.target.value })} /></div>
+    <TaxFields value={taxes} onChange={setTaxes} error={error} />
+    <TextField label="Your tax number" optional maxLength={60} value={d.taxNumber} error={at('taxNumber')} onChange={e => set({ taxNumber: e.target.value })} />
+    <TextArea label="Notes and payment instructions" optional maxLength={2000} value={d.notes} error={at('notes')} onChange={e => set({ notes: e.target.value })} />
+    <FormError error={error} /><button className="button">{busy ? 'Saving…' : 'Save invoice details'}</button></fieldset></form></Panel>;
 }
 
 type Feature = Dashboard['features'][number];

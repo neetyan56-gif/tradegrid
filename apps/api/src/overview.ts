@@ -1,11 +1,12 @@
 import { Hono, type Context } from 'hono';
 import { drizzle } from 'drizzle-orm/d1';
 import { sql, type SQL } from 'drizzle-orm';
-import { addDays, canManage, JOB_STATUSES, localDate, parseTime, PERIODS, type InvoiceRow, type JobStatus, type Overview, type Period, type SearchResults, type WorkDay, type WorkDayJob } from '@tradegrid/shared';
+import { addDays, canManage, JOB_STATUSES, localDate, parseTime, PERIODS, type CostCategory, type InvoiceRow, type JobStatus, type Overview, type Period, type SearchResults, type WorkDay, type WorkDayJob } from '@tradegrid/shared';
 import type { Env } from './env';
 import { contains, fail } from './member';
 import { activityRows, daysBetween, jobRows, localToday, OPEN, STATUS, teamRows, visibleJobs } from './queries';
-import { INVOICES } from './money';
+import { invoiceRows, ISSUED_ON } from './invoices';
+import { byCategory } from './money';
 
 const overview = new Hono<Env>();
 
@@ -33,7 +34,7 @@ overview.get('/overview', async c => {
     jobRows(db, member, sql`${live} AND ${STATUS} = 'new_request'`, sql`ORDER BY j.number DESC LIMIT 5`),
     canManage(member.role) ? activityRows(db, member, 8) : [],
     canManage(member.role) ? teamRows(db, member.workspaceId, timezone) : null,
-    db.get<{ found: number }>(sql`SELECT EXISTS (SELECT 1 FROM jobs WHERE workspace_id = ${member.workspaceId} AND substr(id, 1, 7) = 'sample-') AS found`),
+    db.get<{ found: number }>(sql`SELECT EXISTS (SELECT 1 FROM jobs WHERE workspace_id = ${member.workspaceId} AND substr(id, 1, 7) = 'sample-') OR EXISTS (SELECT 1 FROM job_costs WHERE workspace_id = ${member.workspaceId} AND substr(id, 1, 7) = 'sample-') AS found`),
   ]);
   const statusCounts = Object.fromEntries(JOB_STATUSES.map(s => [s, counts.find(r => r.status === s)?.n ?? 0])) as Overview['statusCounts'];
   return c.json<Overview>({
@@ -53,11 +54,14 @@ async function moneyFor(c: Context<Env>, currency: string, timezone: string, tre
   const inRange = sql`workspace_id = ${workspaceId} AND currency = ${currency} AND datetime(created_at) >= datetime(${start}) AND datetime(created_at) < datetime(${end})`;
   const entries = (table: SQL) => db.all<{ created_at: string; cents: number }>(sql`SELECT created_at, SUM(amount_cents) AS cents FROM ${table} AND ${inRange} GROUP BY created_at`);
   const open = sql`i.workspace_id = ${workspaceId} AND i.status IN ('issued', 'partially_paid')`;
-  const [payments, costs, unpaid, other] = await Promise.all([
+  const chosen = daysBetween(from, today, timezone);
+  const [payments, costs, unpaid, other, invoiced, categories] = await Promise.all([
     entries(sql`payments WHERE status = 'succeeded'`),
     entries(sql`job_costs WHERE amount_cents > 0`),
-    db.all<InvoiceRow>(sql`${INVOICES} WHERE ${open} AND i.currency = ${currency} ORDER BY datetime(i.created_at)`),
+    db.all<InvoiceRow>(sql`${invoiceRows(today)} WHERE ${open} AND i.currency = ${currency} ORDER BY i.due_date IS NULL, i.due_date, i.rowid`),
     db.get<{ found: number }>(sql`SELECT EXISTS (SELECT 1 FROM payments WHERE workspace_id = ${workspaceId} AND currency <> ${currency}) OR EXISTS (SELECT 1 FROM job_costs WHERE workspace_id = ${workspaceId} AND currency <> ${currency}) OR EXISTS (SELECT 1 FROM invoices i WHERE ${open} AND i.currency <> ${currency}) AS found`),
+    db.get<{ cents: number }>(sql`SELECT COALESCE(SUM(i.total_cents), 0) AS cents FROM invoices i WHERE i.workspace_id = ${workspaceId} AND i.status NOT IN ('draft', 'void') AND i.currency = ${currency} AND ${ISSUED_ON} BETWEEN ${from} AND ${today}`),
+    db.all<{ category: CostCategory; cents: number }>(sql`SELECT ${byCategory} AS category, SUM(k.amount_cents) AS cents FROM job_costs k WHERE k.workspace_id = ${workspaceId} AND k.currency = ${currency} AND k.amount_cents > 0 AND datetime(k.created_at) >= datetime(${chosen.start}) AND datetime(k.created_at) < datetime(${chosen.end}) GROUP BY 1 ORDER BY 2 DESC`),
   ]);
   const byDay = (rows: typeof payments) => {
     const sums = new Map<string, number>();
@@ -67,10 +71,11 @@ async function moneyFor(c: Context<Env>, currency: string, timezone: string, tre
   const [paid, spent] = [byDay(payments), byDay(costs)];
   const trend: NonNullable<Overview['money']>['trend'] = [];
   for (let d = trendFrom; d <= today; d = addDays(d, 1)) trend.push({ date: d, revenue: paid.get(d) ?? 0, expenses: spent.get(d) ?? 0 });
+  const owed = (rows: InvoiceRow[]) => ({ count: rows.length, cents: rows.reduce((sum, i) => sum + Math.max(i.total_cents - i.paid_cents, 0), 0) });
   const total = (key: 'revenue' | 'expenses') => trend.reduce((sum, t) => (t.date >= from ? sum + t[key] : sum), 0);
   return {
-    currency, revenue: total('revenue'), expenses: total('expenses'), trend, otherCurrencies: !!other.found, invoices: unpaid.slice(0, 5),
-    outstanding: { count: unpaid.length, cents: unpaid.reduce((sum, i) => sum + Math.max(i.total_cents - i.paid_cents, 0), 0) },
+    currency, revenue: total('revenue'), expenses: total('expenses'), trend, otherCurrencies: !!other.found, invoices: unpaid.slice(0, 5), invoiced: invoiced.cents, byCategory: categories,
+    outstanding: owed(unpaid), overdue: owed(unpaid.filter(i => i.state === 'overdue')),
   };
 }
 

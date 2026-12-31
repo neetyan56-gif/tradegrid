@@ -1,9 +1,9 @@
 import { useEffect, useId, useRef, useState, type ComponentProps, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { ChevronLeft, ChevronRight, CircleCheck, X, type LucideIcon } from 'lucide-react';
-import type { JobPriority, JobStatus } from '@tradegrid/shared';
+import type { InvoiceState, JobPriority, JobStatus } from '@tradegrid/shared';
 import type { ApiError } from './session';
-import { PRIORITY_LABEL, STATUS_LABEL } from './format';
+import { INVOICE_LABEL, PRIORITY_LABEL, STATUS_LABEL } from './format';
 
 /* Forms */
 export function Field({ label, hint, error, optional, children }: { label: string; hint?: string; error?: string | false | null; optional?: boolean; children: (props: { id: string; 'aria-describedby'?: string; 'aria-invalid'?: boolean }) => ReactNode }) {
@@ -104,6 +104,8 @@ const STATUS_STYLE: Record<JobStatus, [string, string]> = {
   on_hold: ['bg-amber-100 text-amber-900', 'bg-amber-500'], completed: ['bg-slate-200 text-slate-800', 'bg-slate-600'], cancelled: ['bg-white text-slate-600 ring-1 ring-slate-300 ring-inset', 'bg-slate-300'],
 };
 export const StatusTag = ({ status }: { status: JobStatus }) => <span className={`tag ${STATUS_STYLE[status][0]}`}><span aria-hidden className={`size-1.5 rounded-full ${STATUS_STYLE[status][1]}`} />{STATUS_LABEL[status]}</span>;
+const INVOICE_STYLE: Record<InvoiceState, string> = { draft: 'bg-slate-200 text-slate-800', sent: 'bg-blue-100 text-blue-900', partially_paid: 'bg-amber-100 text-amber-900', paid: 'bg-emerald-brand/15 text-midnight', overdue: 'bg-red-100 text-red-900', cancelled: 'bg-white text-slate-600 ring-1 ring-slate-300 ring-inset' };
+export const InvoiceTag = ({ state }: { state: InvoiceState }) => <span className={`tag ${INVOICE_STYLE[state]}`}>{INVOICE_LABEL[state]}</span>;
 export const PriorityTag = ({ priority }: { priority: JobPriority }) => (priority === 'normal' ? null : <span className={`tag ${{ low: 'text-slate-600 ring-1 ring-slate-300 ring-inset', high: 'bg-orange-100 text-orange-900', urgent: 'bg-red-100 text-red-900' }[priority]}`}>{PRIORITY_LABEL[priority]}</span>);
 export const SampleTag = ({ show }: { show: number | boolean }) => (show ? <span className="tag border border-dashed border-slate-400 text-slate-600">Sample</span> : null);
 export const PreviewTag = () => <span className="tag bg-amber-100 text-amber-900">Preview</span>;

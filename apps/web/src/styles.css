@@ -43,6 +43,9 @@ a:focus-visible, button:focus-visible, select:focus-visible, input:focus-visible
 }
 /* With a report on screen, print only the report, including when it is open in a dialog. */
 @media print {
+  @page { margin: 12mm; }
+  :has(.report) { padding: 0 !important; margin: 0 !important; }
+  html:has(.report) { font-size: 14px; } /* a usual invoice then fits one page */
   body { background: white; }
   body:has(.report) *:not(:has(.report), .report, .report *) { display: none !important; }
   :has(> .report), dialog:has(.report) { position: static; width: 100%; max-width: none; height: auto; max-height: none; overflow: visible; }

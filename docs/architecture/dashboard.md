@@ -4,9 +4,11 @@ One request, GET `/overview`, answers the whole page from the business's own row
 
 | Figure | Definition |
 |---|---|
-| Revenue received | Succeeded payments created in the period |
-| Outstanding invoices | Sent or partly paid invoices, total minus succeeded payments. Not limited to the period |
-| Recorded expenses | Job costs entered in the period |
+| Revenue received | Payments received in the period, tax included |
+| Invoiced | Invoices marked as sent and dated in the period, tax included. Drafts and cancelled ones do not count |
+| Outstanding invoices | Sent or partly paid invoices, total minus payments. Not limited to the period |
+| Overdue | The part of that whose due date has passed |
+| Recorded expenses | Job costs dated in the period, also by category |
 | Active jobs | Scheduled, in progress or on hold. New requests are counted on their own |
 | Completed jobs | Marked completed in the period |
 | Upcoming appointments | Scheduled jobs starting between now and the end of 7 days |

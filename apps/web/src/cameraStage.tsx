@@ -4,18 +4,24 @@ import type { Shot } from './photoQueue';
 
 const LONG_SIDE = 2560;
 const THUMB_SIDE = 480;
-async function draw(source: CanvasImageSource, width: number, height: number, side: number, quality: number) {
+async function draw(source: CanvasImageSource, width: number, height: number, side: number, quality: number, background?: string) {
   const scale = Math.min(1, side / Math.max(width, height));
   const canvas = document.createElement('canvas');
   canvas.width = Math.round(width * scale);
   canvas.height = Math.round(height * scale);
-  canvas.getContext('2d')!.drawImage(source, 0, 0, canvas.width, canvas.height);
+  const context = canvas.getContext('2d')!;
+  if (background) { context.fillStyle = background; context.fillRect(0, 0, canvas.width, canvas.height); }
+  context.drawImage(source, 0, 0, canvas.width, canvas.height);
   const blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, 'image/jpeg', quality));
   if (!blob) throw new Error('This browser could not make a photo. Try again.');
   return blob;
 }
 /** Redrawing the picture also leaves behind anything hidden in it, such as where it was taken. */
 const toShot = async (source: CanvasImageSource, width: number, height: number): Promise<Shot> => ({ takenAt: new Date().toISOString(), photo: await draw(source, width, height, LONG_SIDE, 0.85), thumb: await draw(source, width, height, THUMB_SIDE, 0.75) });
+
+const readImage = (file: File) => createImageBitmap(file).catch(() => { throw new Error('This file is not a photo TradeGrid can read.'); });
+/** A chosen file as a plain JPEG. See-through parts turn white instead of black. */
+export async function pictureFrom(file: File, side = LONG_SIDE) { const image = await readImage(file); return draw(image, image.width, image.height, side, 0.85, 'white'); }
 
 type Problem = 'unsupported' | 'denied' | 'missing' | 'busy';
 const PROBLEMS: Record<Problem, [string, string]> = {
@@ -75,7 +81,7 @@ export function CameraStage({ onShot, corner }: { onShot: (shot: Shot) => void; 
       {state === 'starting' && <p role="status" className="absolute inset-0 grid place-items-center text-slate-300">Starting the camera…</p>}
       {problem && <div role="alert" className="absolute inset-0 grid place-items-center overflow-y-auto p-6"><div className="max-w-sm text-center"><CameraOff size={36} aria-hidden className="mx-auto text-slate-400" /><h2 className="mt-4 text-lg font-semibold">{problem[0]}</h2><p className="mt-2 text-sm text-slate-300">{problem[1]}</p>
         <div className="mt-5 flex flex-wrap justify-center gap-2">{state !== 'unsupported' && <button type="button" className="button-quiet text-midnight" onClick={() => setTurn(n => n + 1)}>Try again</button>}
-          <label className="button-quiet cursor-pointer text-midnight focus-within:outline-3 focus-within:outline-emerald-brand">Use the phone’s camera app<input type="file" accept="image/*" capture="environment" className="sr-only" onChange={e => { const file = e.target.files?.[0]; e.target.value = ''; if (file) void take(async () => { const image = await createImageBitmap(file).catch(() => { throw new Error('This file is not a photo TradeGrid can read.'); }); return toShot(image, image.width, image.height); }); }} /></label></div>
+          <label className="button-quiet cursor-pointer text-midnight focus-within:outline-3 focus-within:outline-emerald-brand">Use the phone’s camera app<input type="file" accept="image/*" capture="environment" className="sr-only" onChange={e => { const file = e.target.files?.[0]; e.target.value = ''; if (file) void take(async () => { const image = await readImage(file); return toShot(image, image.width, image.height); }); }} /></label></div>
         <p className="mt-3 text-xs text-slate-400">Some phones keep their own copy of photos taken that way.</p></div></div>}
       {error && <p role="alert" className="absolute inset-x-4 bottom-4 rounded-lg bg-red-50 p-3 text-sm text-red-900">{error}</p>}
       {flash !== null && state === 'ready' && <button type="button" aria-pressed={flash} aria-label="Flash light" className={`${round} absolute top-3 right-3 bg-black/50`} onClick={() => void light()}>{flash ? <Zap size={22} aria-hidden /> : <ZapOff size={22} aria-hidden />}</button>}

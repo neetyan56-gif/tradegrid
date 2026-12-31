@@ -4,10 +4,10 @@ import { CalendarDays, ClipboardList, FileText, History, Plus, Wallet } from 'lu
 import { localTime, PERIODS, type Activity, type JobRow, type Overview, type Period } from '@tradegrid/shared';
 import { useBusiness } from './business';
 import { MoneyChart, StatusChart } from './charts';
-import { clock, dateLabel, day, dayAndTime, fullDate, initials, money, PERIOD_LABEL, plural, STATUS_LABEL } from './format';
+import { clock, COST_LABEL, dateLabel, day, dayAndTime, fullDate, initials, money, PERIOD_LABEL, plural, STATUS_LABEL } from './format';
 import { useApi, useSession } from './session';
 import { TRADE_ICONS } from './trades';
-import { Avatar, EmptyState, Loaded, Panel, PanelLink, PriorityTag, SampleTag, Segments, StatusTag } from './ui';
+import { Avatar, EmptyState, InvoiceTag, Loaded, Panel, PanelLink, PriorityTag, SampleTag, Segments, StatusTag } from './ui';
 
 export default function Dashboard() {
   const { info, path, timezone, today, manager, owner } = useBusiness();
@@ -46,7 +46,7 @@ function Figures({ data }: { data: Overview }) {
     {data.hasSample && <p className="notice mb-5"><strong>Sample data is on.</strong> These figures include fictional jobs{cash ? ', invoices and payments' : ''}. {cash && <Link className="link" to="/app/settings?section=sample">Manage sample data</Link>}</p>}
     <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-slate-200 bg-slate-200 lg:grid-cols-4">
       {cash && <><Metric label="Revenue received" value={money(cash.revenue, cash.currency)} note={`Payments received ${within}`} />
-        <Metric label="Outstanding invoices" value={money(cash.outstanding.cents, cash.currency)} note={`Still owed on ${plural(cash.outstanding.count, 'sent invoice')}`} to="/app/invoices" />
+        <Metric label="Outstanding invoices" value={money(cash.outstanding.cents, cash.currency)} note={`Still owed on ${plural(cash.outstanding.count, 'sent invoice')}${cash.overdue.count ? `, ${cash.overdue.count} overdue` : ''}`} to="/app/invoices?state=open" />
         <Metric label="Recorded expenses" value={money(cash.expenses, cash.currency)} note={`Job costs entered ${within}`} to="/app/expenses" /></>}
       <Metric label="Active jobs" value={String(m.activeJobs)} note="Scheduled, in progress or on hold" to="/app/jobs" />
       <Metric label="Completed jobs" value={String(m.completedJobs)} note={`Marked completed ${within}`} to="/app/jobs?status=completed" />
@@ -59,23 +59,26 @@ function Figures({ data }: { data: Overview }) {
     <div className="mt-5 grid gap-5 xl:grid-cols-3">
       {cash && <Panel title="Revenue and expenses" className="xl:col-span-2" action={<span className="text-slate-600">{period.id === 'today' ? 'Last 7 days' : PERIOD_LABEL[period.id]}, by day</span>}>
         {cash.trend.some(t => t.revenue || t.expenses) ? <MoneyChart data={cash.trend} currency={cash.currency} /> : <div className="-mx-5 -mb-5"><EmptyState icon={Wallet} title="No money recorded in this period" action={<Link className="button-quiet" to="/app/expenses?add=1">Add an expense</Link>}>Payments and expenses appear here on the day they are recorded.</EmptyState></div>}</Panel>}
+      {cash && <Panel title="Money summary" action={<PanelLink to={`/app/expenses?from=${period.from}`}>See expenses</PanelLink>}><p className="text-sm text-slate-600">{within === 'today' ? 'Today' : `Since ${dateLabel(period.from, { month: 'short', day: 'numeric' })}`}</p><dl className="mt-2 space-y-2 text-sm">{([['Invoiced, tax included', cash.invoiced], ['Payments received', cash.revenue], ['Expenses', cash.expenses]] as const).map(([k, v]) => <div key={k} className="flex justify-between gap-4"><dt>{k}</dt><dd className="font-semibold tabular-nums">{money(v, cash.currency)}</dd></div>)}{cash.byCategory.map(c => <div key={c.category} className="flex justify-between gap-4 pl-4 text-slate-600"><dt>{COST_LABEL[c.category]}</dt><dd className="tabular-nums">{money(c.cents, cash.currency)}</dd></div>)}</dl><p className="mt-4 border-t border-slate-200 pt-3 text-sm">{cash.overdue.count ? <><Link className="link" to="/app/invoices?state=overdue">{plural(cash.overdue.count, 'overdue invoice')}</Link>, {money(cash.overdue.cents, cash.currency)} still owed.</> : 'No invoice is overdue.'}</p></Panel>}
       <Panel title="Jobs by status" action={<PanelLink to="/app/jobs">All jobs</PanelLink>}><StatusChart counts={data.statusCounts} /></Panel>
       <Panel title="Today’s schedule" flush action={<PanelLink to="/app/calendar?view=day">Open day</PanelLink>}>
         <JobList jobs={data.today} time={j => clock(j.scheduled_start!, timezone)} empty={<EmptyState icon={CalendarDays} title="Nothing booked today" action={manager && <Link className="button-quiet" to="/app/jobs/new">Create job</Link>}>Jobs with today’s date show up here in order.</EmptyState>} /></Panel>
       <Panel title="Upcoming jobs" flush action={<PanelLink to="/app/calendar">Calendar</PanelLink>}>
         <JobList jobs={data.upcoming} time={j => <>{day(j.scheduled_start!, timezone)}<br />{clock(j.scheduled_start!, timezone)}</>} empty={<EmptyState icon={ClipboardList} title="No upcoming jobs this week" action={manager && <Link className="button-quiet" to="/app/jobs/new">Create job</Link>}>Give a job a date and it appears here and on the calendar.</EmptyState>} /></Panel>
-      <Panel title="New customer requests" flush action={<PanelLink to="/app/jobs?status=new_request">See all</PanelLink>}>
-        <JobList jobs={data.requests} empty={<EmptyState icon={ClipboardList} title="No requests waiting" action={manager && <Link className="button-quiet" to="/app/jobs/new">Record a request</Link>}>Save a job without a date when a customer first calls.</EmptyState>} /></Panel>
     </div>
     <div className="mt-5 grid items-start gap-5 xl:grid-cols-3">
       {data.team && <div className="grid min-w-0 gap-5">
       {cash && <Panel title="Outstanding invoices" flush action={<PanelLink to="/app/invoices">All invoices</PanelLink>}>
-        {cash.invoices.length ? <ul className="divide-y divide-slate-100">{cash.invoices.map(i => <li key={i.id} className="flex items-start justify-between gap-3 px-5 py-3 text-sm"><div className="min-w-0"><p className="font-medium">{i.customer_name}</p><p className="text-slate-600">{i.number}, sent {day(i.created_at, timezone)}</p></div><p className="num shrink-0 font-semibold">{money(i.total_cents - i.paid_cents, i.currency)}<span className="mt-1 block"><SampleTag show={i.sample} /></span></p></li>)}</ul>
-          : <EmptyState icon={FileText} title="Nobody owes you money">Sent invoices that are not fully paid are listed here. Creating invoices comes in a later release.</EmptyState>}</Panel>}
+        {cash.invoices.length ? <ul className="divide-y divide-slate-100">{cash.invoices.map(i => <li key={i.id} className="flex items-start justify-between gap-3 px-5 py-3 text-sm"><div className="min-w-0"><p className="font-medium"><Link className="underline-offset-4 hover:underline" to={`/app/invoices/${i.id}`}>{i.customer_name}</Link></p><p className="text-slate-600">{i.number}{i.due_date && `, due ${dateLabel(i.due_date, { month: 'short', day: 'numeric' })}`}</p>{i.state === 'overdue' && <InvoiceTag state={i.state} />}</div><p className="num shrink-0 font-semibold">{money(i.total_cents - i.paid_cents, i.currency)}<span className="mt-1 block"><SampleTag show={i.sample} /></span></p></li>)}</ul>
+          : <EmptyState icon={FileText} title="Nobody owes you money">Sent invoices that are not fully paid are listed here.</EmptyState>}</Panel>}
       {data.team && <Panel title="Team" flush action={<PanelLink to="/app/team">Open team</PanelLink>}><ul className="divide-y divide-slate-100">{data.team.slice(0, 6).map(p => <li key={p.id} className="flex items-center gap-3 px-5 py-3 text-sm"><Avatar text={initials(p.name)} /><div className="min-w-0 flex-1"><p className="truncate font-medium"><Link className="underline-offset-4 hover:underline" to={`/app/team/${p.id}`}>{p.name}</Link></p><p className="text-slate-600 capitalize">{p.role}</p></div><p className="text-right text-slate-600">{plural(p.open_jobs, 'open job')}<br />{p.today_jobs ? `${p.today_jobs} today` : 'Free today'}</p></li>)}</ul></Panel>}
       </div>}
       {manager && <Panel title="Recent activity" flush>{data.activity.length ? <ActivityList items={data.activity.slice(0, 6)} link /> : <EmptyState icon={History} title="No activity yet">Changes to jobs and customers are recorded here.</EmptyState>}</Panel>}
+      <div className="grid min-w-0 gap-5">
+      <Panel title="New customer requests" flush action={<PanelLink to="/app/jobs?status=new_request">See all</PanelLink>}>
+        <JobList jobs={data.requests} empty={<EmptyState icon={ClipboardList} title="No requests waiting" action={manager && <Link className="button-quiet" to="/app/jobs/new">Record a request</Link>}>Save a job without a date when a customer first calls.</EmptyState>} /></Panel>
       <Credits />
+      </div>
     </div></>;
 }
 
@@ -86,7 +89,8 @@ export function JobList({ jobs, time, empty }: { jobs: JobRow[]; time?: (job: Jo
 
 const ACTIONS: Record<string, string> = {
   'job.created': 'created', 'job.updated': 'edited', 'job.scheduled': 'rescheduled', 'job.unscheduled': 'took off the calendar', 'job.archived': 'archived', 'job.restored': 'restored', 'note.added': 'added a note to', 'photo.added': 'added photos to', 'photo.deleted': 'deleted a photo from', 'report.approved': 'approved a walkthrough report for',
-  'material.added': 'added a material to', 'material.updated': 'changed a material on', 'material.removed': 'removed a material from', 'expense.added': 'added an expense to', 'expense.removed': 'removed an expense from',
+  'material.added': 'added a material to', 'material.updated': 'changed a material on', 'material.removed': 'removed a material from', 'expense.added': 'added an expense to', 'expense.removed': 'removed an expense from', 'expense.updated': 'changed an expense on',
+  'invoice.created': 'created an invoice for', 'invoice.updated': 'edited an invoice for', 'invoice.sent': 'marked an invoice as sent for', 'invoice.cancelled': 'cancelled an invoice for', 'payment.recorded': 'recorded a payment for', 'payment.removed': 'removed a payment from', 'billing.updated': 'changed the invoice details',
   'customer.created': 'added customer', 'customer.updated': 'edited customer', 'workspace.created': 'created this business', 'workspace.updated': 'changed business settings', 'invitation.created': 'invited someone to the team', 'invitation.revoked': 'cancelled an invitation', 'member.joined': 'joined the team', 'member.updated': 'edited a team member', 'member.role_changed': 'changed someone’s role', 'member.deactivated': 'deactivated a team member', 'member.reactivated': 'reactivated a team member', 'wage.updated': 'changed an hourly pay rate', 'feature.enabled': 'turned on an AI feature', 'feature.disabled': 'turned off an AI feature', 'sample.added': 'added sample data', 'sample.removed': 'removed sample data',
 };
 export function ActivityList({ items, link }: { items: Activity[]; link?: boolean }) {

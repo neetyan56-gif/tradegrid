@@ -35,8 +35,6 @@ All below `/workspaces/:id`. "Member" means any active member; employees then se
 | POST, PUT `/jobs/:jobId/materials[/:materialId]` | Member | `{ name, quantity, unitCents? }`. Only the owner may send `unitCents` |
 | DELETE `/jobs/:jobId/materials/:materialId` | Manager | Priced materials: owner only |
 | GET, POST `/customers`, GET, PUT `/customers/:customerId` | Manager | Customer list and details. 25 a page |
-| GET `/invoices` | Owner | Existing invoices, read only |
-| GET, POST `/expenses`, DELETE `/expenses/:expenseId` | Owner | Job costs |
 | GET `/team` | Manager | Active people: names, roles and workload; never emails or wages |
 | PUT `/settings` | Owner | Business details, checked against the plan |
 | PUT `/features/:featureId` | Owner | `{ enabled }`. 422 when the plan does not include it. Uses no credits |
@@ -61,6 +59,26 @@ Below `/workspaces/:id`, except the last two, which are directly below `/api/v1`
 | POST `/invitations/accept` | Signed in | `{ token, name }`. 403 other address, 409 already a member, 410 used, cancelled or expired, 422 no free seat |
 
 `GET /jobs/:jobId` adds `labour` for the owner: the wage cost, or why it is not known. It is null for everyone else.
+
+### Invoices, expenses and profit (Mission 03.07)
+
+Below `/workspaces/:id`. Every row is for the owner only; anyone else gets 403. Money is whole cents, and rates are thousandths of a percent (13000 is 13%).
+
+| Method and path | Purpose |
+|---|---|
+| GET `/invoices` | `q`, `state` (`draft`, `sent`, `partially_paid`, `paid`, `overdue`, `cancelled`, or `open` for everything still owed), `job`, `page`. 25 a page |
+| GET `/exports/invoices`, `/exports/expenses` | The same filters as a CSV file, up to 5,000 rows |
+| GET, PUT `/billing` | What is printed on invoices, the customer rate per hour, usual taxes, days until due, notes, logo |
+| GET `/jobs/:jobId/invoice-draft` | An invoice suggested from the job. Saves nothing. A price nobody decided is null |
+| POST `/invoices` | `{ jobId, another, work, notes, issueDate, dueDate, items, discountCents, discountRate, taxes }`. The server works out every total. 409 with field `another` when the job already has an invoice |
+| GET, PUT `/invoices/:invoiceId` | PUT needs the `version` that was read, and works on drafts only |
+| POST `/invoices/:invoiceId/sent`, `/cancel` | `{ version }`. Sent is a record; nothing is delivered. Cancelling is refused while payments exist |
+| POST `/invoices/:invoiceId/payments` | `{ amountCents, date, method, note }`. Writes down money already received. 409 above the balance |
+| DELETE `/invoices/:invoiceId/payments/:paymentId` | Takes back a payment that was written down by hand |
+| GET `/jobs/:jobId/profit` | Revenue, cash, costs, and the profit or the reasons it cannot be worked out |
+| GET, POST `/expenses`, PUT, DELETE `/expenses/:expenseId` | `q`, `category`, `job`, `from`, `to`, `page`. POST returns 409 with field `duplicate` for a purchase that looks recorded already; `confirmed: true` adds it anyway |
+| GET, PUT `/expenses/:expenseId/receipt` | The receipt picture (JPEG). 503 without storage |
+| GET `/receipts/setup`, POST `/receipts/read` | The receipt demonstration: fictional receipts and prepared answers. Uses no credits. 404 on production |
 
 ### Photos and walkthroughs (Mission 03.05)
 

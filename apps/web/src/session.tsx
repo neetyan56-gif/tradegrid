@@ -4,7 +4,7 @@ import type { SessionInfo } from '@tradegrid/shared';
 
 export type ApiError = Error & { status?: number; field?: string };
 export async function api<T>(path: string, body?: unknown, method = body === undefined ? 'GET' : 'POST'): Promise<T> {
-  const res = await fetch(`/api/v1${path}`, body === undefined ? { method } : { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+  const res = await fetch(`/api/v1${path}`, body === undefined ? { method } : { method, headers: { 'Content-Type': body instanceof Blob ? body.type : 'application/json' }, body: body instanceof Blob ? body : JSON.stringify(body) })
     .catch(() => { throw new Error('Could not reach TradeGrid. Check your connection, then try again.'); });
   const data = await res.json().catch(() => null) as { error?: string; field?: string } | null;
   if (!res.ok) throw Object.assign(new Error(data?.error ?? (res.status === 401 ? 'The site password is needed again. Reload this page to enter it.' : 'TradeGrid is unavailable. Wait a moment, then try again.')), { status: res.status, field: data?.field });

@@ -37,6 +37,7 @@ export function Help() {
   const answers: [string, ReactNode][] = [
     ...(manager ? [['How do I schedule a job?', <>Choose <Link className="link" to="/app/jobs/new">New job</Link>, pick or add a customer, then set a date and time. It appears on the calendar straight away.</>] as [string, ReactNode], ['How do I reschedule or cancel?', 'Open the job. Choose Edit to change the date, or set the status to Cancelled.'] as [string, ReactNode]] : []),
     ['Who can see money?', 'Only the owner sees prices, costs, invoices and revenue. Managers and employees never receive them.'],
+    ...(owner ? [['How do I invoice a job?', <>Open the job and choose Create invoice. Check it, save it as a PDF, send it yourself, then mark it as sent. Set your logo, taxes and hourly rate in <Link className="link" to="/app/settings?section=billing">Settings, Invoices</Link>.</>] as [string, ReactNode]] : []),
     ['What do Preview labels mean?', 'The page describes something planned. It does not work yet.'],
     ...(owner ? [['How do I show TradeGrid to someone?', <>On staging, <Link className="link" to="/app/settings?section=sample">sample data</Link> fills your business with fictional records you can remove later.</>] as [string, ReactNode]] : []),
   ];
