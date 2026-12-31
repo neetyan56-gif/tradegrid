@@ -3,7 +3,7 @@ import type { Catalog, Dashboard, SessionInfo } from '@tradegrid/shared';
 import { business, createWorkspace, register, send, setup } from './helpers';
 
 let t: Awaited<ReturnType<typeof setup>>;
-beforeAll(async () => { t = await setup(); }, 60_000);
+beforeAll(async () => { t = await setup(); });
 afterAll(() => t?.close()); // t is unset when setup fails; its own error is the one to show
 const count = async (table: string) => (await t.env.DB.prepare(`SELECT COUNT(*) AS n FROM ${table}`).first<{ n: number }>())!.n;
 

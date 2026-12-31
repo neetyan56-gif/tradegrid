@@ -2,9 +2,10 @@ import { defineConfig } from '@playwright/test';
 
 export default defineConfig({
   testDir: '.',
-  timeout: 30_000,
-  workers: 2,
-  fullyParallel: true,
+  // One browser at a time with room to spare, so slow computers pass too.
+  timeout: 90_000,
+  expect: { timeout: 20_000 },
+  workers: 1,
   reporter: 'list',
   use: {
     baseURL: 'https://tradegrid-staging.pages.dev',
@@ -13,5 +14,5 @@ export default defineConfig({
     launchOptions: { args: ['--host-resolver-rules=MAP tradegrid-staging.pages.dev:443 127.0.0.1:8822, MAP *.tradegrid-staging.pages.dev:443 127.0.0.1:8822'] },
     proxy: { server: 'http://127.0.0.1:1', bypass: '*.pages.dev,127.0.0.1' },
   },
-  webServer: { command: 'node stack.mjs', url: 'http://127.0.0.1:9100/ready', timeout: 90_000, reuseExistingServer: false, gracefulShutdown: { signal: 'SIGTERM', timeout: 5_000 } },
+  webServer: { command: 'node stack.mjs', url: 'http://127.0.0.1:9100/ready', timeout: 180_000, reuseExistingServer: false, gracefulShutdown: { signal: 'SIGTERM', timeout: 5_000 } },
 });

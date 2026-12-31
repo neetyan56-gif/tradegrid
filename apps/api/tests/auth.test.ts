@@ -4,7 +4,7 @@ import app from '../src/index';
 import { cookieOf, ORIGIN, register, send, setup } from './helpers';
 
 let t: Awaited<ReturnType<typeof setup>>;
-beforeAll(async () => { t = await setup(); }, 60_000);
+beforeAll(async () => { t = await setup(); });
 afterAll(() => t?.close()); // t is unset when setup fails; its own error is the one to show
 
 describe('demo sessions', () => {
