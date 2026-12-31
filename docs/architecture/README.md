@@ -4,4 +4,4 @@
 - [Design system](design-system.md)
 - [Dashboard](dashboard.md)
 - [Map integration](maps.md) (planned, not built)
-- [TradeGrid Camera requirements](camera.md) (planned, not built)
+- [Camera and photo storage](camera.md)

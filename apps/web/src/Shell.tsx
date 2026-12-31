@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { Building2, Camera, Check, ChevronDown, ChevronsUpDown, FileText, Grid2X2, LogOut, Menu as MenuIcon, PanelLeftClose, PanelLeftOpen, Plus, Receipt, Search, Settings, ShieldCheck, UserRound, BriefcaseBusiness, CalendarDays, LayoutDashboard } from 'lucide-react';
+import { Building2, Camera, Check, ChevronDown, ChevronsUpDown, ClipboardCheck, FileText, Grid2X2, LogOut, Menu as MenuIcon, PanelLeftClose, PanelLeftOpen, Plus, Receipt, Search, Settings, ShieldCheck, UserRound, BriefcaseBusiness, CalendarDays, LayoutDashboard } from 'lucide-react';
 import { jobNumber, type Notice, type SearchResults } from '@tradegrid/shared';
 import { useBusiness } from './business';
 import { dayAndTime, initials } from './format';
@@ -89,7 +89,7 @@ function CreateItems() {
   return <>
     {manager && <><Link to="/app/jobs/new" className={menuItem}><BriefcaseBusiness size={16} aria-hidden />New job</Link><Link to="/app/customers/new" className={menuItem}><UserRound size={16} aria-hidden />New customer</Link></>}
     {owner && <><Link to="/app/expenses?add=1" className={menuItem}><Receipt size={16} aria-hidden />Add expense</Link><Link to="/app/invoices" className={menuItem}><FileText size={16} aria-hidden /><span className="flex-1">New invoice</span><PreviewTag /></Link></>}
-    <Link to="/app/photos" className={menuItem}><Camera size={16} aria-hidden /><span className="flex-1">Capture work photo</span><PreviewTag /></Link></>;
+    <Link to="/app/camera" className={menuItem}><Camera size={16} aria-hidden />Capture work photo</Link><Link to="/app/walkthrough" className={menuItem}><ClipboardCheck size={16} aria-hidden />Start a walkthrough</Link></>;
 }
 function Notifications() {
   const { path, timezone } = useBusiness();
@@ -163,7 +163,7 @@ export default function Shell() {
     <nav aria-label="Shortcuts" className="fixed inset-x-0 bottom-0 z-20 flex border-t border-slate-200 bg-white pb-[env(safe-area-inset-bottom)] md:hidden">
       <TabLink to="/app" label="Dashboard"><LayoutDashboard size={20} aria-hidden /></TabLink><TabLink to="/app/calendar" label="Calendar"><CalendarDays size={20} aria-hidden /></TabLink>
       {manager && <Link to="/app/jobs/new" className="flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 text-xs font-semibold"><span className="grid h-7 w-11 place-items-center rounded-full bg-emerald-brand text-white"><Plus size={20} aria-hidden /></span>New job</Link>}
-      <TabLink to="/app/photos" label="Camera"><Camera size={20} aria-hidden /></TabLink><TabLink to="/app/jobs" label="Jobs"><BriefcaseBusiness size={20} aria-hidden /></TabLink>
+      <TabLink to="/app/camera" label="Camera"><Camera size={20} aria-hidden /></TabLink><TabLink to="/app/jobs" label="Jobs"><BriefcaseBusiness size={20} aria-hidden /></TabLink>
     </nav>
     {drawer && <Dialog title="TradeGrid" side="left" onClose={() => setDrawer(false)}><div className="mt-3"><BusinessMenu /></div><Sidebar /></Dialog>}
     <Toaster />

@@ -1,22 +1,8 @@
 import type { Page } from '@playwright/test';
-import { alert, expect, heading, logIn, newEmail, onboard, test } from './helpers';
+import { addSampleData, alert, expect, heading, logIn, newBusiness, newEmail, onboard, test } from './helpers';
 
-async function newBusiness(page: Page, name = 'Sample Pipes') {
-  const email = newEmail();
-  await logIn(page, email);
-  await onboard(page, { trade: 'Plumbing', name, features: ['AI Receptionist'], plan: 'Essential' });
-  await page.getByRole('button', { name: 'Create workspace' }).click();
-  await heading(page, name);
-  return email;
-}
 const metric = (page: Page, label: string) => page.locator('dl > div').filter({ has: page.locator('dt', { hasText: new RegExp(`^${label}$`) }) }).locator('dd').first();
 const main = (page: Page) => page.getByRole('main');
-async function addSampleData(page: Page) {
-  await page.goto('/app/settings?section=sample');
-  await page.getByRole('button', { name: 'Add sample data' }).click();
-  await page.getByRole('button', { name: 'Add it' }).click();
-  await expect(page.getByText('10 sample jobs in this business')).toBeVisible();
-}
 
 test('the dashboard starts at zero, shows sample data as sample data, and lets it go again', async ({ page }) => {
   await newBusiness(page);
@@ -87,7 +73,8 @@ test('a job goes from a new customer to the calendar, through the work, and into
   await page.getByRole('button', { name: 'Add note' }).click();
   await expect(page.getByRole('listitem').filter({ hasText: 'Use the side door' })).toBeVisible();
   await page.getByRole('tab', { name: 'Photos' }).click();
-  await expect(page.getByText('nothing can be uploaded today')).toBeVisible();
+  await expect(page.getByText('No photos yet')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Take photos' })).toBeVisible();
   await page.getByRole('tab', { name: 'Activity' }).click();
   await expect(page.getByText('marked this job as In progress')).toBeVisible();
 
@@ -203,7 +190,7 @@ test('the sidebar remembers how it was left, and previews say what they are', as
   await page.reload();
   await expect(page.getByRole('button', { name: 'Expand sidebar' })).toBeVisible();
   await expect(page.getByRole('navigation', { name: 'Main navigation' }).getByRole('link', { name: 'Jobs' })).toBeVisible();
-  for (const [path, title] of [['photos', 'Company Photos'], ['inbox', 'Inbox'], ['marketplace', 'Marketplace'], ['network', 'Network'], ['receptionist', 'AI Receptionist'], ['vision', 'Live Vision']] as const) {
+  for (const [path, title] of [['inbox', 'Inbox'], ['marketplace', 'Marketplace'], ['network', 'Network'], ['receptionist', 'AI Receptionist'], ['vision', 'Live Vision']] as const) {
     await page.goto(`/app/${path}`);
     await heading(page, title);
     await expect(main(page).getByText('Not available yet.')).toBeVisible();
@@ -237,7 +224,7 @@ test.describe('on a phone', () => {
   test('every page fits, and the menu, new job and camera are in reach', async ({ page }) => {
     await newBusiness(page);
     await addSampleData(page);
-    for (const path of ['', '/jobs', '/jobs/new', '/customers', '/customers/new', '/calendar', '/calendar?view=day', '/calendar?view=upcoming', '/calendar?view=sites', '/team', '/invoices', '/expenses', '/photos', '/inbox', '/marketplace', '/network', '/receptionist', '/vision', '/credits', '/settings', '/settings?section=subscription', '/help']) {
+    for (const path of ['', '/jobs', '/jobs/new', '/customers', '/customers/new', '/calendar', '/calendar?view=day', '/calendar?view=upcoming', '/calendar?view=sites', '/team', '/invoices', '/expenses', '/photos', '/photos?view=list', '/camera', '/walkthrough', '/inbox', '/marketplace', '/network', '/receptionist', '/vision', '/credits', '/settings', '/settings?section=subscription', '/help']) {
       await page.goto(`/app${path}`);
       await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
       await page.waitForLoadState('networkidle');
@@ -254,6 +241,8 @@ test.describe('on a phone', () => {
     await expect(page.getByText('2 × $14.50')).toBeVisible();
     const shortcuts = page.getByRole('navigation', { name: 'Shortcuts' });
     await shortcuts.getByRole('link', { name: 'Camera' }).click();
+    await expect(page.getByRole('button', { name: 'Choose a job' })).toBeVisible();
+    await page.getByRole('link', { name: 'Close camera' }).click();
     await heading(page, 'Company Photos');
     await shortcuts.getByRole('link', { name: 'New job' }).click();
     await heading(page, 'New job');

@@ -11,11 +11,13 @@ function credentials(header: string | null) {
 }
 
 // Everything the app loads is its own, so anything injected or framing the login page is refused.
+// blob: is a photo or recording still in this browser's memory. Camera, microphone and location stay with TradeGrid's own pages, and the browser still asks each person.
 const PAGE_HEADERS = {
-  'Content-Security-Policy': "default-src 'self'; font-src 'self' data:; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
+  'Content-Security-Policy': "default-src 'self'; font-src 'self' data:; img-src 'self' data: blob:; media-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
   'X-Content-Type-Options': 'nosniff',
   'X-Frame-Options': 'DENY',
   'Referrer-Policy': 'no-referrer',
+  'Permissions-Policy': 'camera=(self), microphone=(self), geolocation=(self)',
 };
 
 const digest = async (value: string) => new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value))).join();

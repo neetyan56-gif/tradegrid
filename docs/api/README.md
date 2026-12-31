@@ -43,6 +43,21 @@ All below `/workspaces/:id`. "Member" means any active member; employees then se
 | GET `/notifications`, POST `/notifications/read` | Member | The person's own notices |
 | GET, POST, DELETE `/sample-data` | Owner, staging and localhost only | Fictional records. 404 everywhere else |
 
+### Photos and walkthroughs (Mission 03.05)
+
+Below `/workspaces/:id`. Employees reach only photos of jobs they are assigned to; anything else is 404.
+
+| Method and path | Access | Purpose |
+|---|---|---|
+| GET `/photos/setup` | Member | `storage` (`cloud`, `local`, `none`) and the member's own key for photos waiting on a device |
+| GET `/photos/jobs` | Member | Jobs a photo can be filed under. `q`; `located=1` for open jobs with coordinates. The caller's position is never sent |
+| GET `/photos/filters` | Member | Jobs and people that have photos |
+| GET `/photos` | Member | `q`, `job`, `category`, `uploader`, `from`, `to`, `page`. 24 a page |
+| GET `/photos/:photoId/content` | Member | The picture. `size=thumb`, `download=1` |
+| PUT `/photos/:photoId` | Member | Multipart: `photo`, `thumb` (JPEG), `jobId`, `category`, `caption`, `takenAt`. The client chooses the UUID, so repeating a request is safe. 413 over 10 MB, 503 without storage |
+| PATCH, DELETE `/photos/:photoId` | Uploader, manager, owner | `{ category, caption }`; delete removes the files too |
+| GET, POST `/jobs/:jobId/reports` | Member | Approved walkthrough reports. POST needs `checked: true` |
+
 Validation errors add `field`, the name of the input to fix.
 
 Revenue, wages and profit are strictly owner-only. Any future route that returns them, or job costs that reveal profit, must use `requireOwner`. Queries that read jobs must use `visibleJobs`.

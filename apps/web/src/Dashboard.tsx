@@ -85,7 +85,7 @@ export function JobList({ jobs, time, empty }: { jobs: JobRow[]; time?: (job: Jo
 }
 
 const ACTIONS: Record<string, string> = {
-  'job.created': 'created', 'job.updated': 'edited', 'job.scheduled': 'rescheduled', 'job.unscheduled': 'took off the calendar', 'job.archived': 'archived', 'job.restored': 'restored', 'note.added': 'added a note to',
+  'job.created': 'created', 'job.updated': 'edited', 'job.scheduled': 'rescheduled', 'job.unscheduled': 'took off the calendar', 'job.archived': 'archived', 'job.restored': 'restored', 'note.added': 'added a note to', 'photo.added': 'added photos to', 'photo.deleted': 'deleted a photo from', 'report.approved': 'approved a walkthrough report for',
   'material.added': 'added a material to', 'material.updated': 'changed a material on', 'material.removed': 'removed a material from', 'expense.added': 'added an expense to', 'expense.removed': 'removed an expense from',
   'customer.created': 'added customer', 'customer.updated': 'edited customer', 'workspace.created': 'created this business', 'workspace.updated': 'changed business settings', 'feature.enabled': 'turned on an AI feature', 'feature.disabled': 'turned off an AI feature', 'sample.added': 'added sample data', 'sample.removed': 'removed sample data',
 };

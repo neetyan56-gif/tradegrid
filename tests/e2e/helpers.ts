@@ -23,6 +23,20 @@ export async function logIn(page: Page, email: string) {
   await page.getByRole('link', { name: 'Continue to log in' }).click();
   await provider(page, email);
 }
+export async function newBusiness(page: Page, name = 'Sample Pipes') {
+  const email = newEmail();
+  await logIn(page, email);
+  await onboard(page, { trade: 'Plumbing', name, features: ['AI Receptionist'], plan: 'Essential' });
+  await page.getByRole('button', { name: 'Create workspace' }).click();
+  await heading(page, name);
+  return email;
+}
+export async function addSampleData(page: Page) {
+  await page.goto('/app/settings?section=sample');
+  await page.getByRole('button', { name: 'Add sample data' }).click();
+  await page.getByRole('button', { name: 'Add it' }).click();
+  await expect(page.getByText('10 sample jobs in this business')).toBeVisible();
+}
 export const next = (page: Page) => page.getByRole('button', { name: 'Continue' }).click();
 export const heading = (page: Page, name: string) => expect(page.getByRole('heading', { level: 1, name })).toBeVisible();
 

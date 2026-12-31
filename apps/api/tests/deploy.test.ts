@@ -39,6 +39,11 @@ describe('site gateway', () => {
     expect(headers.get('Content-Security-Policy')).toContain("frame-ancestors 'none'");
     expect(headers.get('X-Frame-Options')).toBe('DENY');
   });
+  it('keeps camera, microphone and location to its own pages', async () => {
+    const { headers } = (await visit('/app/photos', basic(PASSWORD))).res;
+    expect(headers.get('Permissions-Policy')).toBe('camera=(self), microphone=(self), geolocation=(self)');
+    expect(headers.get('Content-Security-Policy')).toMatch(/img-src 'self' data: blob:;/);
+  });
   it('moves a deployment address to the main one, where sign-in works, before asking for a password', async () => {
     const { res, api, next } = await visit('/login?error=failed', {}, PASSWORD, 'abc12345.tradegrid-staging.pages.dev');
     expect([res.status, res.headers.get('Location'), res.headers.get('WWW-Authenticate')]).toEqual([302, 'https://tradegrid-staging.pages.dev/login?error=failed', null]);
@@ -68,6 +73,10 @@ describe('deployment config', () => {
       const site = unstable_readConfig({ config: `../web/deploy/${env}/wrangler.jsonc` });
       expect(site).toMatchObject({ name: `tradegrid-${env}`, services: [{ binding: 'API', service: config.name }] });
     }
+  });
+  it('has photo storage only on a developer’s computer until the founder approves a bucket', () => {
+    expect(read().r2_buckets.map(b => b.bucket_name)).toEqual(['tradegrid-photos-local']);
+    for (const env of ['staging', 'production']) expect(read(env).r2_buckets).toEqual([]);
   });
   it('gives every environment its own database and rate limiter', () => {
     const all = [read(), read('staging'), read('production')];

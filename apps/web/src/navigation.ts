@@ -7,7 +7,7 @@ export const NAVIGATION: { title: string; items: NavItem[] }[] = [
   { title: 'Manage', items: [
     { to: '/app/jobs', label: 'Jobs', icon: BriefcaseBusiness }, { to: '/app/customers', label: 'Customers', icon: UserRound, roles: OFFICE }, { to: '/app/calendar', label: 'Calendar', icon: CalendarDays },
     { to: '/app/team', label: 'Team', icon: UsersRound, roles: OFFICE }, { to: '/app/invoices', label: 'Invoices', icon: FileText, roles: ['owner'] }, { to: '/app/expenses', label: 'Expenses', icon: Receipt, roles: ['owner'] },
-    { to: '/app/photos', label: 'Company Photos', icon: Camera, preview: true }, { to: '/app/inbox', label: 'Inbox', icon: Inbox, preview: true },
+    { to: '/app/photos', label: 'Company Photos', icon: Camera }, { to: '/app/inbox', label: 'Inbox', icon: Inbox, preview: true },
   ] },
   { title: 'Connect', items: [{ to: '/app/marketplace', label: 'Marketplace', icon: Store, preview: true }, { to: '/app/network', label: 'Network', icon: Network, preview: true }] },
   { title: 'Intelligence', items: [{ to: '/app/receptionist', label: 'AI Receptionist', icon: PhoneCall, preview: true }, { to: '/app/vision', label: 'Live Vision', icon: Video, preview: true }, { to: '/app/credits', label: 'AI Credits', icon: Coins }] },

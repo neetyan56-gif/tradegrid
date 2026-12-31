@@ -23,6 +23,9 @@
       "migrations_dir": "../../packages/database/migrations"
     }
   ],
+  // Photos: a folder on this computer that behaves like Cloudflare R2. No account or payment is involved. Staging and
+  // production have no bucket on purpose. See docs/architecture/camera.md before adding one.
+  "r2_buckets": [{ "binding": "PHOTOS", "bucket_name": "tradegrid-photos-local" }],
   // Deployed copies: tradegrid-api-staging and tradegrid-api-production. Neither has a public address; only the
   // Pages project of the same environment can call it. OIDC_* values are set with "wrangler secret put".
   "env": {

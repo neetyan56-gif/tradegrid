@@ -1,6 +1,6 @@
 // Runs the deployed parts on this computer: gateway, private API Worker, database, and a stand-in for Auth0.
 import { execFileSync, spawn } from 'node:child_process';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -14,7 +14,13 @@ const wrangler = join(dirname(createRequire(join(api, 'package.json')).resolve('
 const state = mkdtempSync(join(tmpdir(), 'tradegrid-e2e-'));
 const env = { ...process.env, CI: 'true', WRANGLER_SEND_METRICS: 'false', WRANGLER_REGISTRY_PATH: join(state, 'registry'), NO_PROXY: '*', no_proxy: '*' };
 
-execFileSync(process.execPath, [wrangler, 'd1', 'migrations', 'apply', 'DB', '--env', 'staging', '--local', '--persist-to', state], { cwd: api, env, stdio: 'pipe' });
+// Staging has no photo bucket yet, so this copy of its settings adds a simulated one. Tests for "no storage" switch it off again.
+mkdirSync(join(api, '.wrangler'), { recursive: true });
+const config = join(api, '.wrangler', 'e2e.jsonc');
+writeFileSync(config, readFileSync(join(api, 'wrangler.jsonc'), 'utf8').replace('"main": "src/', '"main": "../src/').replaceAll('"../../packages', '"../../../packages')
+  .replace('"staging": {', '"staging": { "r2_buckets": [{ "binding": "PHOTOS", "bucket_name": "e2e-photos" }],'));
+
+execFileSync(process.execPath, [wrangler, 'd1', 'migrations', 'apply', 'DB', '--config', config, '--env', 'staging', '--local', '--persist-to', state], { cwd: api, env, stdio: 'pipe' });
 // Quiet unless a server stops by itself: the browser probing the throwaway certificate fills the log with harmless errors.
 let stopping = false;
 const run = (cwd, args) => {
@@ -25,7 +31,7 @@ const run = (cwd, args) => {
   return child;
 };
 const children = [
-  run(api, ['dev', '--env', 'staging', '--local', '--port', '8821', '--inspector-port', '9321', '--persist-to', state, '--var', `OIDC_ISSUER:${ISSUER}`, '--var', `OIDC_CLIENT_ID:${CLIENT.id}`, '--var', `OIDC_CLIENT_SECRET:${CLIENT.secret}`]),
+  run(api, ['dev', '--config', config, '--env', 'staging', '--local', '--port', '8821', '--inspector-port', '9321', '--persist-to', state, '--var', `OIDC_ISSUER:${ISSUER}`, '--var', `OIDC_CLIENT_ID:${CLIENT.id}`, '--var', `OIDC_CLIENT_SECRET:${CLIENT.secret}`]),
   // "pages dev" ignores the services in the config file, so the private link is repeated here.
   run(web, ['pages', 'dev', '--cwd', 'deploy/staging', '--port', '8822', '--local-protocol', 'https', '--binding', 'SITE_PASSWORD=made-up-site-password-for-tests', '--service', 'API=tradegrid-api-staging']),
 ];

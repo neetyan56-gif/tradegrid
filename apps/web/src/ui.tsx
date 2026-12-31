@@ -24,7 +24,7 @@ export function Dialog({ title, onClose, side, children }: { title: string; onCl
   const ref = useRef<HTMLDialogElement>(null);
   const id = useId();
   useEffect(() => { const d = ref.current!; if (!d.open) d.showModal(); return () => d.close(); }, []);
-  const shape = side ? `h-dvh max-h-dvh w-80 max-w-[88vw] ${side === 'left' ? 'mr-auto ml-0 bg-midnight text-white' : 'mr-0 ml-auto bg-white'}` : 'w-[34rem] max-w-[calc(100vw-2rem)] rounded-xl bg-white';
+  const shape = side ? `h-dvh max-h-dvh w-80 max-w-[88vw] ${side === 'left' ? 'mr-auto ml-0 bg-midnight text-white' : 'mr-0 ml-auto bg-white text-midnight'}` : 'w-[34rem] max-w-[calc(100vw-2rem)] rounded-xl bg-white text-midnight'; // its own colour: it may open over a dark screen
   // Removing it from the page closes it, so only Escape, the X and the backdrop need to be reported.
   return <dialog ref={ref} aria-labelledby={id} className={shape} onCancel={e => { e.preventDefault(); onClose(); }} onClick={e => { if (e.target === ref.current) onClose(); }}>
     <div className={side ? 'flex min-h-full flex-col p-4' : 'p-5'}>

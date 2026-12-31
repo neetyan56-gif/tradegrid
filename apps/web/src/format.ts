@@ -1,4 +1,4 @@
-import type { JobPriority, JobStatus, Period } from '@tradegrid/shared';
+import type { JobPriority, JobStatus, Period, PhotoCategory } from '@tradegrid/shared';
 import { parseTime } from '@tradegrid/shared';
 
 export const money = (cents: number, currency: string) => new Intl.NumberFormat('en-CA', { style: 'currency', currency, currencyDisplay: 'narrowSymbol', minimumFractionDigits: cents % 100 ? 2 : 0 }).format(cents / 100);
@@ -19,4 +19,5 @@ export const initials = (name: string) => name.split(/\s+/).filter(Boolean).slic
 export const STATUS_LABEL: Record<JobStatus, string> = { new_request: 'New request', scheduled: 'Scheduled', in_progress: 'In progress', on_hold: 'On hold', completed: 'Completed', cancelled: 'Cancelled' };
 export const PRIORITY_LABEL: Record<JobPriority, string> = { low: 'Low', normal: 'Normal', high: 'High', urgent: 'Urgent' };
 export const PERIOD_LABEL: Record<Period, string> = { today: 'Today', '7d': 'Last 7 days', '30d': 'Last 30 days', month: 'This month' };
+export const PHOTO_LABEL: Record<PhotoCategory, string> = { before: 'Before', progress: 'Progress', after: 'After', issue: 'Issue', inspection: 'Inspection', materials: 'Materials', other: 'Other' };
 export const COST_LABEL = { labor: 'Labour', material: 'Materials', mileage: 'Mileage', permit: 'Permits', other: 'Other' } as const;

@@ -1,12 +1,13 @@
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
-import { Archive, ArchiveRestore, Camera, Mail, MapPin, Package, Pencil, Phone, StickyNote, Trash2, UsersRound } from 'lucide-react';
+import { Archive, ArchiveRestore, Mail, MapPin, Package, Pencil, Phone, StickyNote, Trash2, UsersRound } from 'lucide-react';
 import { FIELD_STATUSES, JOB_STATUSES, jobNumber, type JobDetail, type JobStatus, type Material } from '@tradegrid/shared';
 import { useBusiness, useMoney } from './business';
 import { ActivityList } from './Dashboard';
+import { JobPhotos } from './Photos';
 import { COST_LABEL, clock, dayAndTime, hoursLabel, initials, STATUS_LABEL, toCents } from './format';
 import { api, useAction, useApi } from './session';
-import { Avatar, ConfirmDialog, Dialog, EmptyState, FormError, Loaded, PageHeader, Panel, PreviewTag, PriorityTag, SampleTag, StatusTag, TextArea, TextField, toast } from './ui';
+import { Avatar, ConfirmDialog, Dialog, EmptyState, FormError, Loaded, PageHeader, Panel, PriorityTag, SampleTag, StatusTag, TextArea, TextField, toast } from './ui';
 
 export default function Job() {
   const { path } = useBusiness();
@@ -27,7 +28,7 @@ function JobPage({ data, reload }: Props) {
   const tab = tabs.find(([id]) => id === params.get('tab'))?.[0] ?? 'overview';
   const url = path(`/jobs/${job.id}`);
   const archive = () => void run(async () => { await api(`${url}/archive`, { archived: !job.archived_at }); toast(job.archived_at ? 'Job restored' : 'Job archived'); setArchiving(false); reload(); });
-  const body: Record<string, ReactNode> = { overview: <OverviewTab data={data} />, materials: <Materials data={data} reload={reload} />, team: <Team data={data} />, photos: <Photos data={data} />, notes: <Notes data={data} reload={reload} />, costs: <Costs data={data} />, activity: <div className="card"><ActivityList items={data.activity} /></div> };
+  const body: Record<string, ReactNode> = { overview: <OverviewTab data={data} />, materials: <Materials data={data} reload={reload} />, team: <Team data={data} />, photos: <JobPhotos job={job} />, notes: <Notes data={data} reload={reload} />, costs: <Costs data={data} />, activity: <div className="card"><ActivityList items={data.activity} /></div> };
   return <>
     <PageHeader title={job.title} intro={<><span className="flex flex-wrap items-center gap-2"><span>{jobNumber(job.number)}, {manager ? <Link className="underline underline-offset-4" to={`/app/customers/${job.customer_id}`}>{job.customer_name}</Link> : job.customer_name}</span><StatusTag status={job.status} /><PriorityTag priority={job.priority} /><SampleTag show={job.sample} /></span><span className="mt-1 block font-medium text-midnight">{job.scheduled_start ? dayAndTime(job.scheduled_start, timezone) : 'Not scheduled'}</span></>}>
       <StatusPicker data={data} reload={reload} />
@@ -40,7 +41,7 @@ function JobPage({ data, reload }: Props) {
       const next = tabs[(tabs.findIndex(([id]) => id === tab) + step + tabs.length) % tabs.length]![0];
       setParams({ tab: next }, { replace: true });
       document.getElementById(`tab-${next}`)?.focus();
-    }}>{tabs.map(([id, label]) => <button key={id} id={`tab-${id}`} type="button" role="tab" aria-selected={tab === id} aria-controls="tab-panel" tabIndex={tab === id ? 0 : -1} className={`flex min-h-11 shrink-0 cursor-pointer items-center gap-2 px-4 text-sm focus-visible:-outline-offset-3 ${tab === id ? 'font-semibold shadow-[inset_0_-3px_0_var(--color-emerald-brand)]' : 'text-slate-600 hover:text-midnight'}`} onClick={() => setParams({ tab: id }, { replace: true })}>{label}{id === 'photos' && <PreviewTag />}</button>)}</div>
+    }}>{tabs.map(([id, label]) => <button key={id} id={`tab-${id}`} type="button" role="tab" aria-selected={tab === id} aria-controls="tab-panel" tabIndex={tab === id ? 0 : -1} className={`flex min-h-11 shrink-0 cursor-pointer items-center gap-2 px-4 text-sm focus-visible:-outline-offset-3 ${tab === id ? 'font-semibold shadow-[inset_0_-3px_0_var(--color-emerald-brand)]' : 'text-slate-600 hover:text-midnight'}`} onClick={() => setParams({ tab: id }, { replace: true })}>{label}</button>)}</div>
     <div role="tabpanel" id="tab-panel" aria-labelledby={`tab-${tab}`}>{body[tab]}</div>
     {archiving && <ConfirmDialog title={job.archived_at ? 'Restore this job?' : 'Archive this job?'} action={job.archived_at ? 'Restore job' : 'Archive job'} busy={busy} error={error} onConfirm={archive} onClose={() => setArchiving(false)}><p>{job.archived_at ? 'It returns to your lists and calendar with its history.' : 'It disappears from lists, the calendar and the dashboard. Nothing is deleted, and you can restore it from Jobs, Archived.'}</p></ConfirmDialog>}
   </>;
@@ -111,8 +112,6 @@ function MaterialDialog({ jobId, material, onClose, onSaved }: { jobId: string; 
 }
 
 const Team = ({ data }: { data: JobDetail }) => { const { manager } = useBusiness(); return <Panel title="Assigned to this job" flush action={manager && <Link className="button-quiet" to="edit">Change team</Link>}>{data.team.length ? <ul className="divide-y divide-slate-100">{data.team.map(m => <li key={m.id} className="flex items-center gap-3 px-5 py-3 text-sm"><Avatar text={initials(m.name)} /><span className="flex-1 font-medium">{m.name}</span><span className="text-slate-600 capitalize">{m.role}</span></li>)}</ul> : <EmptyState icon={UsersRound} title="Nobody is assigned yet">Assigned people see this job in their own list.</EmptyState>}</Panel>; };
-
-const Photos = ({ data: { job } }: { data: JobDetail }) => <div className="card"><EmptyState icon={Camera} title="Job photos are not available yet"><p>Photos taken for this job will be filed here under {jobNumber(job.number)}, visible to the people assigned to it and to managers. The camera and private storage come in a later release, so nothing can be uploaded today.</p><p className="mt-2"><Link className="link" to="/app/photos">How company photos will work</Link></p></EmptyState></div>;
 
 function Notes({ data: { notes, job }, reload }: Props) {
   const { path, timezone } = useBusiness();

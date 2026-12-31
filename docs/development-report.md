@@ -10,6 +10,7 @@ Work done on `feature/staging-deployment` while the founder is away. Updated aft
 | --- | --- | --- |
 | 03.03 Owner dashboard, design system and core operations | `cdab7e4`, `13db147`, `2d2936c` | 108 API, 32 browser |
 | Audit fixes 1 to 4 | `ebf1abf` | 111 API, 33 browser |
+| [03.05 Camera, photo library and walkthroughs](missions/03.05.md) | The commit titled “Mission 03.05” | 148 API, 41 browser |
 
 For each mission: TypeScript check, all API tests, all browser tests on a local copy of staging, production and staging website builds, and a dry run of both server builds. No test was skipped or weakened.
 
@@ -21,11 +22,16 @@ For each mission: TypeScript check, all API tests, all browser tests on a local 
 - **Pickers** for customers and jobs wait until typing stops before searching.
 - **Phone layout:** Edit and Remove for a material were partly off the screen. They now fit, and a test checks it.
 
+### Mission 03.05
+
+A work camera, a company photo library, uploads that survive a lost connection, and walkthrough reports. Details, limits and the storage set-up are in [Mission 03.05](missions/03.05.md).
+
 ## Pending database migrations
 
 | Migration | What it does | Risk |
 | --- | --- | --- |
 | `0007_read_indexes.sql` | Adds four indexes (lookup lists). Changes no table and no saved data | Low. The app also works without it, but reads more rows |
+| `0008_photos.sql` | Adds photo details to `job_files` and two tables. Changes no saved data | Low, but **required before deploying**: photos and sample data need it |
 
 ## Screenshots
 
@@ -38,6 +44,21 @@ Synthetic data only. All are in [docs/screenshots/audit-fixes](screenshots/audit
 | Job costs | [view](screenshots/audit-fixes/costs-desktop.png) | [view](screenshots/audit-fixes/costs-mobile.png) |
 | Expenses | [view](screenshots/audit-fixes/expenses-desktop.png) | [view](screenshots/audit-fixes/expenses-mobile.png) |
 | Edit material | | [view](screenshots/audit-fixes/edit-mobile.png) |
+
+Mission 03.05, in [docs/screenshots/03.05](screenshots/03.05). The green picture is the browser's test camera, and the houses are labelled drawings.
+
+| | Desktop | Phone |
+| --- | --- | --- |
+| Camera | [view](screenshots/03.05/desktop-camera.png) | [view](screenshots/03.05/mobile-camera.png) |
+| Camera blocked | [view](screenshots/03.05/desktop-denied.png) | [view](screenshots/03.05/mobile-denied.png) |
+| Nearby job suggestion | [view](screenshots/03.05/desktop-suggest.png) | [view](screenshots/03.05/mobile-suggest.png) |
+| Photo review | [view](screenshots/03.05/desktop-review.png) | [view](screenshots/03.05/mobile-review.png) |
+| Company Photos | [view](screenshots/03.05/desktop-gallery.png) | [view](screenshots/03.05/mobile-gallery.png) |
+| Photo viewer | [view](screenshots/03.05/desktop-viewer.png) | [view](screenshots/03.05/mobile-viewer.png) |
+| Before and after | [view](screenshots/03.05/desktop-compare.png) | [view](screenshots/03.05/mobile-compare.png) |
+| Job, Photos tab | [view](screenshots/03.05/desktop-jobtab.png) | [view](screenshots/03.05/mobile-jobtab.png) |
+| Walkthrough capture | [view](screenshots/03.05/desktop-walk2.png) | [view](screenshots/03.05/mobile-walk2.png) |
+| Walkthrough report | [view](screenshots/03.05/desktop-walk5.png) | [view](screenshots/03.05/mobile-walk5.png) |
 
 ## Known bugs
 
@@ -58,7 +79,8 @@ Limits that are decisions, not bugs, are in [Mission 03.03](missions/03.03.md).
 | Works on real records | Simulated or preview only |
 | --- | --- |
 | Sign-in, onboarding, business settings | Plans and credits: every plan is a demo, nothing is charged or used |
-| Dashboard, jobs, customers, calendar, team list | Company Photos and job photos |
+| Dashboard, jobs, customers, calendar, team list | Photo storage on staging: photos stay on the device until a bucket is approved |
+| Camera, photo library, job galleries, offline queue, approved reports | AI Walkthrough: transcription and report writing |
 | Materials, expenses, search, in-app notices | Inbox, Marketplace, Network |
 | Invoice list | Creating or sending invoices, taking payments |
 | AI feature on/off switches | AI Receptionist, Live Vision and every other AI action |
@@ -67,6 +89,10 @@ Limits that are decisions, not bugs, are in [Mission 03.03](missions/03.03.md).
 ## Manual checks when the founder returns
 
 1. On the live site: complete a real Auth0 login, refresh, finish onboarding, log out, and log in to the same business. Automated tests use a stand-in for Auth0.
-2. Approve the deploy. Apply migration 0007 (`pnpm db:migrate:staging`), then `pnpm deploy:staging`, then `pnpm staging:check`.
+2. Approve the deploy. Apply migrations 0007 and 0008 (`pnpm db:migrate:staging`), then `pnpm deploy:staging`, then `pnpm staging:check`.
 3. Open one job in two browser windows, save both, and see the second asked to reload.
 4. On a real phone, edit a material and check that the buttons are easy to reach.
+5. On a real iPhone and a real Android phone: open Camera, allow it, switch cameras, try the flash, take three photos in airplane mode, and check they are not in the phone's own gallery.
+6. At a real address, press Suggest jobs near me. Only sample jobs have positions, so expect “None of your open jobs is close to here”.
+7. Remove and add the sample data again to get sample photos.
+8. Decide on photo storage: see [Switching on cloud storage](architecture/camera.md#switching-on-cloud-storage).

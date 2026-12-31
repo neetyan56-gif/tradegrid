@@ -11,7 +11,11 @@ import JobForm from './JobForm';
 import Jobs from './Jobs';
 import { Expenses, Invoices } from './Money';
 import Onboarding from './Onboarding';
-import { Help, InboxPreview, Marketplace, NetworkPreview, NotFound, Photos, Receptionist, Vision } from './Previews';
+import { Help, InboxPreview, Marketplace, NetworkPreview, NotFound, Receptionist, Vision } from './Previews';
+import CameraPage from './CameraPage';
+import { PhotosProvider } from './photoQueue';
+import { CompanyPhotos } from './Photos';
+import Walkthrough from './Walkthrough';
 import { RequireUser, RequireWorkspace, SignOutButton, useSession } from './session';
 import { Credits, Settings, Team } from './Settings';
 import Shell from './Shell';
@@ -37,14 +41,16 @@ export default function App() {
     <Route element={<RequireUser />}><Route path="/onboarding" element={<Onboarding />} /></Route>
     <Route path="/marketplace" element={<Navigate to="/app/marketplace" replace />} />
     <Route path="/network" element={<Navigate to="/app/network" replace />} />
-    <Route path="/app" element={<RequireWorkspace />}><Route element={<BusinessProvider />}><Route element={<Shell />}>
+    <Route path="/app" element={<RequireWorkspace />}><Route element={<BusinessProvider />}><Route element={<PhotosProvider />}>
+      <Route path="camera" element={<CameraPage />} /><Route path="walkthrough" element={<Walkthrough />} />
+    <Route element={<Shell />}>
       <Route index element={<Dashboard />} />
       <Route path="jobs" element={<Jobs />} /><Route path="jobs/new" element={<JobForm key="new" />} /><Route path="jobs/:jobId" element={<Job />} /><Route path="jobs/:jobId/edit" element={<JobForm />} />
       <Route path="customers" element={<Customers />} /><Route path="customers/new" element={<CustomerEditor key="new" />} /><Route path="customers/:customerId" element={<Customer />} /><Route path="customers/:customerId/edit" element={<CustomerEditor />} />
       <Route path="calendar" element={<Calendar />} /><Route path="team" element={<Team />} /><Route path="invoices" element={<Invoices />} /><Route path="expenses" element={<Expenses />} />
-      <Route path="photos" element={<Photos />} /><Route path="inbox" element={<InboxPreview />} /><Route path="marketplace" element={<Marketplace />} /><Route path="network" element={<NetworkPreview />} /><Route path="receptionist" element={<Receptionist />} /><Route path="vision" element={<Vision />} />
+      <Route path="photos" element={<CompanyPhotos />} /><Route path="inbox" element={<InboxPreview />} /><Route path="marketplace" element={<Marketplace />} /><Route path="network" element={<NetworkPreview />} /><Route path="receptionist" element={<Receptionist />} /><Route path="vision" element={<Vision />} />
       <Route path="credits" element={<Credits />} /><Route path="settings" element={<Settings />} /><Route path="help" element={<Help />} /><Route path="*" element={<NotFound />} />
-    </Route></Route></Route>
+    </Route></Route></Route></Route>
     <Route path="*" element={<SimplePage><h1 className="text-3xl font-bold">Page not found</h1><p className="mt-3 text-slate-600">Check the address, or go to the <Link className="link" to="/">start page</Link>.</p></SimplePage>} />
   </Routes>;
 }

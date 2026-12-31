@@ -2,7 +2,7 @@ import { Hono } from 'hono';
 import { createMiddleware } from 'hono/factory';
 import { drizzle } from 'drizzle-orm/d1';
 import { sql } from 'drizzle-orm';
-import { addDays, toInstant, type JobPriority } from '@tradegrid/shared';
+import { addDays, toInstant, type JobPriority, type PhotoCategory } from '@tradegrid/shared';
 import type { Env } from './env';
 import { batch } from './batch';
 import { audit, fail, requireOwner } from './member';
@@ -29,6 +29,11 @@ const CUSTOMERS = [
 ] as const;
 /** day counts from today. Money is in cents. paid: how much of the invoice was received, and on which day. */
 type SampleJob = { status: string; hold?: string; priority?: JobPriority; day: number | null; time?: string; hours: number; actual?: number; materials: [string, number, number][]; mileage?: number; invoice?: { total: number; day: number; paid?: number; paidDay?: number } };
+const PHOTOS: [job: number, category: PhotoCategory, time: string, caption: string][] = [
+  [1, 'before', '09:05', 'What we found on arrival'], [1, 'materials', '09:20', 'Parts laid out before starting'], [1, 'progress', '10:10', 'Old parts removed'],
+  [6, 'before', '09:10', 'Before any work'], [6, 'after', '11:50', 'Finished and cleaned up'], [7, 'before', '08:10', 'Before any work'], [7, 'issue', '10:30', 'Damage found behind the panel'], [7, 'progress', '13:00', 'Halfway through'], [7, 'after', '15:45', 'Finished and tested'],
+  [9, 'before', '11:05', 'Before any work'], [9, 'after', '14:40', 'Finished'], [10, 'inspection', '16:10', 'Checked with the customer'],
+];
 const JOBS: SampleJob[] = [
   { status: 'in_progress', priority: 'high', day: 0, time: '09:00', hours: 2, actual: 1, materials: [['Main part', 1, 18900], ['Fittings', 2, 1450]] },
   { status: 'scheduled', day: 0, time: '14:00', hours: 3, materials: [['Repair kit', 1, 4200]] },
@@ -77,6 +82,8 @@ sample.post('/', async c => {
       return [...j.materials.map(([name, quantity, unit], m) => [key('cost', `${i + 1}-${m + 1}`), workspaceId, key('job', i + 1), 'material', quantity * unit, currency, name, quantity * 1000, unit, when]),
         ...(j.mileage ? [[key('cost', `${i + 1}-mileage`), workspaceId, key('job', i + 1), 'mileage', j.mileage, currency, 'Travel to site', null, null, when]] : [])];
     })),
+    insert('files', ['id', 'workspace_id', 'object_key', 'mime_type', 'size_bytes', 'uploaded_by', 'status', 'visibility'], PHOTOS.map((_, i) => [key('photo', i + 1), workspaceId, `sample:${workspaceId}/${i + 1}`, 'image/svg+xml', 0, user, 'ready', 'assigned_team'])),
+    insert('job_files', ['id', 'workspace_id', 'job_id', 'file_id', 'category', 'caption', 'taken_at'], PHOTOS.map(([n, category, time, caption], i) => [key('photo', i + 1), workspaceId, key('job', n), key('photo', i + 1), category, caption, at(Math.min(JOBS[n - 1]!.day!, -1), time)])),
     insert('invoices', ['id', 'workspace_id', 'job_id', 'customer_id', 'number', 'status', 'currency', 'subtotal_cents', 'tax_cents', 'total_cents', 'created_at'], JOBS.flatMap(({ invoice: v }, i) => (v ? [[key('invoice', i + 1), workspaceId, key('job', i + 1), customerOf(i), `SAMPLE-${i + 1}`, !v.paid ? 'issued' : v.paid < v.total ? 'partially_paid' : 'paid', currency, v.total, 0, v.total, at(v.day)]] : []))),
     insert('payments', ['id', 'workspace_id', 'invoice_id', 'provider_reference', 'amount_cents', 'currency', 'status', 'created_at'], JOBS.flatMap(({ invoice: v }, i) => (v?.paid ? [[key('payment', i + 1), workspaceId, key('invoice', i + 1), key('payment', i + 1), v.paid, currency, 'succeeded', at(v.paidDay!)]] : []))),
     audit(c, 'sample.added', 'workspace', workspaceId),
@@ -90,7 +97,7 @@ sample.delete('/', async c => {
   const db = drizzle(c.env.DB);
   const mine = sql`workspace_id = ${workspaceId} AND substr(id, 1, 7) = 'sample-'`;
   const added = (table: string) => sql.raw(`EXISTS (SELECT 1 FROM ${table} x WHERE x.workspace_id = jobs.workspace_id AND x.job_id = jobs.id AND substr(x.id, 1, 7) <> 'sample-')`);
-  const removable = sql`SELECT id FROM jobs WHERE ${mine} AND NOT (${sql.join(['job_notes', 'job_costs', 'job_files', 'receipts', 'quotes', 'invoices'].map(added), sql` OR `)})`;
+  const removable = sql`SELECT id FROM jobs WHERE ${mine} AND NOT (${sql.join(['job_notes', 'job_costs', 'job_files', 'job_reports', 'receipts', 'quotes', 'invoices'].map(added), sql` OR `)})`;
   const removeFrom = (table: string) => sql`DELETE FROM ${sql.raw(table)} WHERE workspace_id = ${workspaceId} AND job_id IN (${removable})`;
   const unusedCustomer = sql`SELECT id FROM customers c WHERE c.workspace_id = ${workspaceId} AND substr(c.id, 1, 7) = 'sample-' AND NOT EXISTS (SELECT 1 FROM jobs j WHERE j.workspace_id = c.workspace_id AND j.customer_id = c.id)`;
   await batch(c.env.DB, [
@@ -98,6 +105,8 @@ sample.delete('/', async c => {
     sql`DELETE FROM invoices WHERE ${mine}`,
     sql`DELETE FROM job_costs WHERE ${mine}`,
     sql`DELETE FROM job_notes WHERE ${mine}`,
+    sql`DELETE FROM job_files WHERE ${mine}`,
+    sql`DELETE FROM files WHERE ${mine}`,
     removeFrom('job_status_events'),
     removeFrom('job_assignments'),
     sql`DELETE FROM jobs WHERE workspace_id = ${workspaceId} AND id IN (${removable})`,

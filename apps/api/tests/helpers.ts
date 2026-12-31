@@ -19,8 +19,8 @@ export async function setup() {
   const removeDir = () => rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   try {
     execFileSync(process.execPath, [WRANGLER, 'd1', 'migrations', 'apply', 'DB', '--local', '--persist-to', dir], { env: { ...process.env, CI: 'true' }, stdio: 'pipe' });
-    const proxy = await getPlatformProxy<{ DB: D1Database; AUTH_LIMITER: RateLimit }>({ persist: { path: join(dir, 'v3') } });
-    const env: Bindings = { DB: proxy.env.DB, APP_ORIGIN: ORIGIN, AUTH_MODE: 'demo' };
+    const proxy = await getPlatformProxy<{ DB: D1Database; PHOTOS: R2Bucket; AUTH_LIMITER: RateLimit }>({ persist: { path: join(dir, 'v3') } });
+    const env: Bindings = { DB: proxy.env.DB, PHOTOS: proxy.env.PHOTOS, APP_ORIGIN: ORIGIN, AUTH_MODE: 'demo' };
     return { env, limiter: proxy.env.AUTH_LIMITER, close: async () => { await proxy.dispose(); removeDir(); } };
   } catch (error) {
     removeDir();

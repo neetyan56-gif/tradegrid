@@ -64,6 +64,7 @@ export function recommendPlan(catalog: Pick<Catalog, 'plans' | 'planFeatures' | 
 }
 
 export * from './time';
+export * from './photos';
 
 export const JOB_STATUSES = ['new_request', 'scheduled', 'in_progress', 'on_hold', 'completed', 'cancelled'] as const;
 export type JobStatus = typeof JOB_STATUSES[number];
