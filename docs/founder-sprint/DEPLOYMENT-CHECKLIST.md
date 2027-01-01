@@ -2,9 +2,46 @@
 
 **Do not start before the founder has approved this release.** It changes the staging site only. There is no command for production.
 
-What is live now: `2d2936c`, with migrations up to 0006. This release adds migrations **0007 to 0012**.
+What is live now: `a4b7100`, with migrations up to 0012.
 
 Everything runs on your own computer, in the `tradegrid` folder, in PowerShell.
+
+## Mission 03.14: the short way
+
+Only the website changed. There is **no migration**, no new package and no change to `apps/api/wrangler.jsonc`, so your own database ID stays where it is.
+
+```bash
+git status
+```
+
+Only `apps/api/wrangler.jsonc` should be listed. If there is more, stop and ask.
+
+```bash
+git pull --ff-only
+```
+
+Look at it on your own computer first. Stop with Ctrl+C.
+
+```bash
+pnpm dev
+```
+
+Open http://localhost:5173/demo?stop=1.
+
+**Only after you have approved it:**
+
+```bash
+pnpm deploy:staging
+```
+```bash
+pnpm staging:check
+```
+
+Then open `/demo?stop=1` on staging and go through it once. To go back, see [Going back](#going-back).
+
+---
+
+The rest of this page is the long way. It was written for the release before this one, which added migrations 0007 to 0012. Use it again when a release brings migrations.
 
 ## 1. Get the release, and keep your own database ID
 
