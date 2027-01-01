@@ -3,7 +3,7 @@ import { Copy, Inbox as InboxIcon, Mail, MessageCircle, RefreshCw } from 'lucide
 import type { InboxInfo, InboxMessage, MessageKind } from '@tradegrid/shared';
 import { useBusiness } from './business';
 import { dayAndTime } from './format';
-import { FeaturePage, RequestActions, RequestFacts, SafetyBanner, UrgencyTag, useFeature } from './Requests';
+import { FeaturePage, RequestActions, RequestFacts, RequestQueue, SafetyBanner, UrgencyTag, useFeature } from './Requests';
 import { api, useAction, useApi } from './session';
 import { EmptyState, FormError, Loaded, Panel, SampleTag, Segments, TextArea, toast } from './ui';
 
@@ -20,7 +20,7 @@ export default function Inbox() {
   const [openId, setOpenId] = useState<string | null>(null);
   const { busy, error, run } = useAction();
   const sync = () => void run(async () => { const { added } = await api<{ added: number }>(path('/inbox/sync'), {}); toast(added ? `${added} messages sorted` : 'No new messages'); state.reload(); });
-  return <FeaturePage id="inbox" title="Inbox" intro="Customer messages in one place, sorted into requests you can act on." simulation={state.data?.simulation} demo="The messages are fictional and no account is connected. TradeGrid can only read messages, so it never sends one.">
+  return <><FeaturePage id="inbox" title="Inbox" intro="Customer messages in one place, sorted into requests you can act on." simulation={state.data?.simulation} demo="The messages are fictional and no account is connected. TradeGrid can only read messages, so it never sends one.">
     <Loaded state={state} what="messages">{({ messages, simulation }) => {
       const button = on && simulation && owner && <button type="button" className={messages.length ? 'button-quiet' : 'button'} disabled={busy} onClick={sync}><RefreshCw size={16} aria-hidden />{busy ? 'Sorting…' : messages.length ? 'Check for new messages' : 'Load example messages'}</button>;
       if (!messages.length) return <><FormError error={error} /><div className="card"><EmptyState icon={InboxIcon} title="No messages" action={button}>{on ? 'Example messages show how requests, questions and spam are told apart.' : 'Turn on AI Inbox to try it.'}</EmptyState></div></>;
@@ -33,7 +33,7 @@ export default function Inbox() {
           <div className={`card overflow-hidden ${open ? 'max-lg:hidden' : ''}`}>{shown.length ? <ul aria-label="Messages" className="divide-y divide-slate-200">{shown.map(m => <li key={m.id}><button type="button" aria-current={m.id === open?.id || undefined} className="block w-full cursor-pointer border-l-4 border-transparent px-4 py-3 text-left text-sm hover:bg-slate-50 aria-[current]:border-emerald-brand aria-[current]:bg-emerald-brand/10" onClick={() => setOpenId(m.id)}><span className="flex items-center justify-between gap-2"><span className="truncate font-semibold">{m.sender}</span>{m.safety.urgency !== 'normal' && <UrgencyTag urgency={m.safety.urgency} />}</span><span className="mt-0.5 block truncate">{m.subject ?? m.summary}</span><span className="mt-0.5 block text-slate-600">{KIND[m.kind]}</span></button></li>)}</ul> : <EmptyState icon={InboxIcon} title="Nothing here" />}</div>
           {open ? <Message key={open.id} m={open} onBack={() => setOpenId(null)} reload={state.reload} /> : <div className="card max-lg:hidden"><EmptyState icon={Mail} title="Choose a message">Its request, urgency and a suggested reply open here.</EmptyState></div>}</div></>;
     }}</Loaded>
-  </FeaturePage>;
+  </FeaturePage><div className="mt-6"><RequestQueue connect /></div></>;
 }
 
 function Message({ m, onBack, reload }: { m: InboxMessage; onBack: () => void; reload: () => void }) {

@@ -5,6 +5,7 @@ import { localTime, PERIODS, type Activity, type JobRow, type Overview, type Per
 import { useBusiness } from './business';
 import { MoneyChart, StatusChart } from './charts';
 import { clock, COST_LABEL, dateLabel, day, dayAndTime, fullDate, initials, money, PERIOD_LABEL, plural, STATUS_LABEL } from './format';
+import { GrowthPanel } from './Growth';
 import { useApi, useSession } from './session';
 import { TRADE_ICONS } from './trades';
 import { Avatar, EmptyState, InvoiceTag, Loaded, Panel, PanelLink, PriorityTag, SampleTag, Segments, StatusTag } from './ui';
@@ -39,7 +40,7 @@ function Metric({ label, value, note, to }: { label: string; value: string; note
   return <div className="relative bg-white p-4 md:p-5">{body}{to && <Link to={to} aria-label={`Open ${label.toLowerCase()}`} className="absolute inset-0 hover:bg-midnight/[0.03]" />}</div>;
 }
 function Figures({ data }: { data: Overview }) {
-  const { manager, timezone } = useBusiness();
+  const { manager, owner, timezone } = useBusiness();
   const { metrics: m, money: cash, period } = data;
   const within = period.id === 'today' ? 'today' : `since ${dateLabel(period.from, { month: 'short', day: 'numeric' })}`;
   return <>
@@ -77,6 +78,7 @@ function Figures({ data }: { data: Overview }) {
       <div className="grid min-w-0 gap-5">
       <Panel title="New customer requests" flush action={<PanelLink to="/app/jobs?status=new_request">See all</PanelLink>}>
         <JobList jobs={data.requests} empty={<EmptyState icon={ClipboardList} title="No requests waiting" action={manager && <Link className="button-quiet" to="/app/jobs/new">Record a request</Link>}>Save a job without a date when a customer first calls.</EmptyState>} /></Panel>
+      {owner && <GrowthPanel />}
       <Credits />
       </div>
     </div></>;
@@ -90,7 +92,7 @@ export function JobList({ jobs, time, empty }: { jobs: JobRow[]; time?: (job: Jo
 const ACTIONS: Record<string, string> = {
   'job.created': 'created', 'job.updated': 'edited', 'job.scheduled': 'rescheduled', 'job.unscheduled': 'took off the calendar', 'job.archived': 'archived', 'job.restored': 'restored', 'note.added': 'added a note to', 'photo.added': 'added photos to', 'photo.deleted': 'deleted a photo from', 'report.approved': 'approved a walkthrough report for',
   'material.added': 'added a material to', 'material.updated': 'changed a material on', 'material.removed': 'removed a material from', 'expense.added': 'added an expense to', 'expense.removed': 'removed an expense from', 'expense.updated': 'changed an expense on',
-  'invoice.created': 'created an invoice for', 'invoice.updated': 'edited an invoice for', 'invoice.sent': 'marked an invoice as sent for', 'invoice.cancelled': 'cancelled an invoice for', 'payment.recorded': 'recorded a payment for', 'payment.removed': 'removed a payment from', 'billing.updated': 'changed the invoice details',
+  'invoice.created': 'created an invoice for', 'invoice.updated': 'edited an invoice for', 'invoice.sent': 'marked an invoice as sent for', 'invoice.cancelled': 'cancelled an invoice for', 'payment.recorded': 'recorded a payment for', 'payment.removed': 'removed a payment from', 'billing.updated': 'changed the invoice details', 'profile.updated': 'changed the public profile', 'listing.created': 'added a Marketplace service', 'opportunity.posted': 'posted work for another trade', 'business.reported': 'reported a business',
   'customer.created': 'added customer', 'customer.updated': 'edited customer', 'workspace.created': 'created this business', 'workspace.updated': 'changed business settings', 'invitation.created': 'invited someone to the team', 'invitation.revoked': 'cancelled an invitation', 'member.joined': 'joined the team', 'member.updated': 'edited a team member', 'member.role_changed': 'changed someone’s role', 'member.deactivated': 'deactivated a team member', 'member.reactivated': 'reactivated a team member', 'wage.updated': 'changed an hourly pay rate', 'feature.enabled': 'turned on an AI feature', 'feature.disabled': 'turned off an AI feature', 'sample.added': 'added sample data', 'sample.removed': 'removed sample data',
 };
 export function ActivityList({ items, link }: { items: Activity[]; link?: boolean }) {

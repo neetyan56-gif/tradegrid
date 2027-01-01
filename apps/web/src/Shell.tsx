@@ -7,7 +7,7 @@ import { dayAndTime, initials } from './format';
 import { navFor, NAVIGATION, NotificationIcon, type NavItem } from './navigation';
 import { api, SignOutButton, useApi, useSession } from './session';
 import { TRADE_ICONS } from './trades';
-import { Avatar, Dialog, Menu, menuItem, PreviewTag, StatusTag, Toaster, Tooltip } from './ui';
+import { Avatar, Dialog, Menu, menuItem, StatusTag, Toaster, Tooltip } from './ui';
 
 type Preferences = { narrow: boolean; closed: string[] };
 const KEY = 'tradegrid-sidebar';
@@ -99,11 +99,11 @@ function Notifications() {
   return <Menu label={unread ? `Notifications, ${unread} new` : 'Notifications'} panel="right-0 w-80 max-w-[calc(100vw-2rem)]" onOpen={seen} trigger={<><NotificationIcon size={20} aria-hidden />{unread > 0 && <span aria-hidden className="absolute top-1.5 right-1.5 size-2.5 rounded-full bg-emerald-brand ring-2 ring-white" />}</>}>
     <p className="px-3 py-2 font-semibold">Notifications</p>
     {state.error ? <p role="alert" className="px-3 pb-3">{state.error.message}</p> : state.data?.length ? <ul className="max-h-80 overflow-y-auto">{state.data.map(n => <li key={n.id} className="border-t border-slate-100 px-3 py-2.5"><p>{n.body}</p><p className="mt-0.5 text-xs text-slate-600">{dayAndTime(n.created_at, timezone)}</p></li>)}</ul>
-      : <p className="px-3 pb-3 text-slate-600">Nothing new. You’ll hear here when someone assigns you to a job.</p>}
+      : <p className="px-3 pb-3 text-slate-600">Nothing new. You’ll hear here when someone assigns you to a job, or when another business answers you.</p>}
   </Menu>;
 }
 
-const DETAIL_NAMES: Record<string, string> = { new: 'New', edit: 'Edit', scan: 'Scan receipt' };
+const DETAIL_NAMES: Record<string, string> = { new: 'New', edit: 'Edit', scan: 'Scan receipt', requests: 'Requests', listings: 'My services', profile: 'My profile', businesses: 'Find businesses', opportunities: 'Opportunities', referrals: 'Referrals', messages: 'Messages' };
 function Crumbs() {
   const { pathname } = useLocation();
   const { role } = useBusiness();

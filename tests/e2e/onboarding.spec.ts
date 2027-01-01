@@ -87,7 +87,7 @@ test('a session that ends mid-way leads back to login and keeps the draft', asyn
   await heading(page, 'Sample Sparks');
   await page.waitForLoadState('networkidle'); // or a request still on its way leads to login before the clicks below
   await context.clearCookies({ name: '__Host-tg_session' });
-  await page.getByRole('link', { name: 'Marketplace' }).click();
+  await page.getByRole('link', { name: 'Help and Support' }).click();
   await page.getByRole('link', { name: 'Dashboard', exact: true }).click();
   await expect(alert(page)).toContainText('You are not logged in');
 });
