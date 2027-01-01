@@ -43,7 +43,7 @@ Run from the repository root on your own computer, after `pnpm install`. Do not 
 
    In `apps/api/wrangler.jsonc`, replace `REPLACE_WITH_STAGING_DATABASE_ID` with the printed `database_id`. It is not a secret, so commit it.
 
-3. Apply the migrations. Expect 0001, 0003, 0004, 0005, 0006, 0007, 0008, 0009, 0010 and 0011 (only the ones not yet applied); 0002 does not exist.
+3. Apply the migrations. Expect 0001, 0003, 0004, 0005, 0006, 0007, 0008, 0009, 0010, 0011 and 0012 (only the ones not yet applied); 0002 does not exist.
 
    ```bash
    pnpm db:migrate:staging
@@ -117,7 +117,7 @@ This asks for the shared site password and tests everything up to the point wher
 
 ## Later deployments
 
-If there are new migrations run `pnpm db:migrate:staging` first, then `pnpm deploy:staging`.
+If there are new migrations run `pnpm db:migrate:staging` first, then `pnpm deploy:staging`. For the release waiting now, with a copy of the database first and every way back, follow the [deployment checklist](../founder-sprint/DEPLOYMENT-CHECKLIST.md).
 
 To undo a release, use **Rollback** on the Pages deployment list, and for the API:
 
@@ -125,7 +125,7 @@ To undo a release, use **Rollback** on the Pages deployment list, and for the AP
 pnpm -C apps/api exec wrangler rollback --env staging
 ```
 
-Neither reverts the database, so keep migrations additive.
+Neither reverts the database, so keep migrations additive. D1 itself can go back to any moment of the last 7 days on the free plan (`wrangler d1 time-travel`), which also throws away everything saved since.
 
 To change the password, repeat step 5, run `pnpm deploy:staging`, then delete older deployments in the dashboard: each one keeps the password it was published with.
 

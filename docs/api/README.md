@@ -1,6 +1,6 @@
 # API
 
-Base path `/api/v1`. JSON in and out; errors are `{ "error": "message" }`. State-changing requests must send an `Origin` equal to `APP_ORIGIN`, otherwise 403.
+Base path `/api/v1`. JSON in and out; errors are `{ "error": "message" }`. Requests over 512 kB get 413, except pictures, which have their own limits. State-changing requests must send an `Origin` equal to `APP_ORIGIN`, otherwise 403.
 
 | Method and path | Access | Purpose |
 |---|---|---|

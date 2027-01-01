@@ -15,7 +15,8 @@ Work done on `feature/staging-deployment` while the founder is away. Updated aft
 | [03.07 Invoices, expenses and job profit](missions/03.07.md) | `369f317` | 227 API, 50 browser |
 | [03.08 AI Intelligence and provider architecture](missions/03.08.md) | `3f7acc1` | 280 API, 56 browser |
 | [03.11 Public website and brand](missions/03.11.md) | `629ca64`, `1debd99` | 281 API, 68 browser |
-| [03.09 Marketplace and growth](missions/03.09.md), [03.10 Professional Network](missions/03.10.md) | The commits titled “Missions 03.09 and 03.10” | 331 API, 71 browser |
+| [03.09 Marketplace and growth](missions/03.09.md), [03.10 Professional Network](missions/03.10.md) | `89f95c3`, `8a20161`, `12e2cfd`, `7c45092` | 331 API, 71 browser |
+| [03.12 Mobile, polish and security](missions/03.12.md), [03.13 Founder sprint](missions/03.13.md) | `b0a1ae4` and the commit after it | 339 API, 74 browser |
 
 For each mission: TypeScript check, all API tests, all browser tests on a local copy of staging, production and staging website builds, and a dry run of both server builds. No test was skipped or weakened.
 
@@ -50,6 +51,10 @@ A public website with its own look, 21 pages, menus for desktop and phone, and a
 ### Missions 03.09 and 03.10
 
 A marketplace and a network on one shared public profile: search in six trades, services, requests that become jobs, exact 5% commission, connections, subcontracting, referrals, messages between businesses that know each other, and a growth page counted from saved records. All businesses and customers are fictional, on staging only. Details: [Marketplace](missions/03.09.md), [Network](missions/03.10.md), [how it is built](architecture/marketplace-network.md).
+
+### Missions 03.12 and 03.13
+
+Every page checked at seven widths, known bugs fixed, a security review, a tested way from the live database to the new one and back, a guided demo with 13 stops, and the [founder sprint documents](founder-sprint/README.md).
 
 ## Pending database migrations
 
@@ -196,16 +201,15 @@ Missions 03.09 and 03.10, in [03.09](screenshots/03.09) and [03.10](screenshots/
 | One conversation | [view](screenshots/03.10/desktop-messages.png) | [view](screenshots/03.10/phone-messages.png) |
 | Website, Network | [view](screenshots/03.10/desktop-website.png) |  |
 
+The release pictures are in [the founder sprint folder](founder-sprint/README.md#screenshots).
+
 ## Known bugs
 
-Numbers are from the audit. Number 5 was fixed in Mission 03.06.
+Numbers 1 to 8, 10 and 11 from the audit are fixed.
 
-- **6.** Two people editing the same customer: the last save wins.
-- **7.** Server error logs do not say which page failed.
-- **8.** Login and logout can hang if Auth0 accepts a request but never answers.
-- **9.** An unused owner-only address, `/financials`, still returns wages.
-- **10.** An unsaved note can appear on another job after pressing Back.
-- **11.** Today's schedule on the dashboard stops at 10 jobs without saying so.
+- **9.** An unused owner-only address, `/financials`, still returns wages. Nobody else can open it.
+
+Open risks are in the [security review](founder-sprint/SECURITY-REVIEW.md#still-open).
 
 Limits that are decisions, not bugs, are in [Mission 03.03](missions/03.03.md).
 
@@ -221,10 +225,12 @@ Limits that are decisions, not bugs, are in [Mission 03.03](missions/03.03.md).
 | Public profile, services, connections, referrals, subcontracting, messages and growth counts between staging accounts | Commission: arithmetic only, no money moves |
 | Invoices, payments written down by hand, print to PDF, expenses, job profit, exports | Delivering invoices, taking payments online, reading receipts (demonstration with fictional receipts) |
 | AI switches, receptionist settings, safety rules, request review and request to job, credit renewal | Calls, messages, picture observations and wording: labelled demonstrations, no credits used |
-| Public website, menus, pricing from the plan catalogue | `/demo`: fictional data kept in the browser, forgotten on reload |
+| Public website, menus, pricing from the plan catalogue | `/demo`, with a guided tour: fictional data kept in the browser, forgotten on reload |
 | Sample data (staging and localhost only) | Job-site positions, shown for sample records only |
 
 ## Manual checks when the founder returns
+
+The short list for this release is the [manual test checklist](founder-sprint/MANUAL-TEST-CHECKLIST.md), and the exact steps to deploy are in the [deployment checklist](founder-sprint/DEPLOYMENT-CHECKLIST.md). The long list by mission:
 
 1. On the live site: complete a real Auth0 login, refresh, finish onboarding, log out, and log in to the same business. Automated tests use a stand-in for Auth0.
 2. Approve the deploy. Apply migrations 0007 to 0012 (`pnpm db:migrate:staging`), then `pnpm deploy:staging`, then `pnpm staging:check`.
@@ -244,7 +250,7 @@ Limits that are decisions, not bugs, are in [Mission 03.03](missions/03.03.md).
 16. Decide whether unused AI credits should carry over. Today they do not.
 17. Before choosing AI or phone companies, read [Connecting a real one](architecture/ai-providers.md#connecting-a-real-one).
 18. Walk through the public site on your own phone and computer, and read every headline. Say where the words do not sound like you.
-19. Before launch: check each photo licence and the people in them ([list](architecture/marketing-assets.md#before-launch)), have a lawyer write the privacy and terms pages, and choose a contact address.
+19. Before launch: check each photo licence and the people in them ([list](architecture/marketing-assets.md#flagged-not-verified)), have a lawyer write the privacy and terms pages, and choose a contact address.
 20. Remove and add the sample data again to get the fictional businesses. Open Marketplace, choose a trade, open a service and send a request. Under Requests, Sent to others, answer for the fictional business.
 21. Under Requests, For my business, accept the $200 request, check $10 and $190, press Create job, and find it in the calendar.
 22. In My profile, type a phone number in the description and see it refused. Then press Preview and check that nothing private is shown.

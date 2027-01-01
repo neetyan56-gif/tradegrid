@@ -4,7 +4,7 @@
 
 All fifteen are from Flickr under [Creative Commons Attribution 2.0](https://creativecommons.org/licenses/by/2.0/), which allows commercial use and changes when the author is credited. They were found through the Google Open Images data set, which records the author, title and licence of each one. They are credited on `/photo-credits`.
 
-Changes made: resized to at most 1024 pixels, compressed to WebP in two or three sizes, and cropped by the page. Nothing was added or removed. No person in them has any link to TradeGrid, and the site says so.
+Changes made: resized to at most 1024 pixels, compressed to WebP in two or three sizes, and cropped by the page. `drywall` was cropped to a square to leave out a second person who may be under age. Nothing was added. No person in them has any link to TradeGrid, and the site says so.
 
 | File | Title | Author | Source |
 | --- | --- | --- | --- |
@@ -24,12 +24,26 @@ Changes made: resized to at most 1024 pixels, compressed to WebP in two or three
 | `tool-belt` | 35.Logan.Q14.WDC.4oct05 | Elvert Barnes | [Flickr](https://www.flickr.com/photos/perspective/50895469) |
 | `chisel` | 28.SolarVillage.WDC.2oct05 | Elvert Barnes | [Flickr](https://www.flickr.com/photos/perspective/49833896) |
 
-## Before launch
+## Flagged: not verified
 
-Flickr could not be opened from the build machine, so the licences were **not checked on the original pages**. Before the site is public, a person must:
+**All fifteen photographs are flagged.** Flickr could not be opened from the build machine, so no licence was checked on its original page. They are used on the password-protected test site only, and must be checked or replaced before launch.
 
-1. Open each source link and check that the licence is still CC BY 2.0.
-2. Decide about people and company names that can be recognised, such as on helmets and shirts. A photo licence does not include the permission of the people in it. Photos of your own crews, with written permission, would be better.
+These need extra attention, because a photo licence does not include the permission of the people or companies in it:
+
+| File | What to decide |
+| --- | --- |
+| `switchgear` | A worker’s face can be recognised |
+| `chisel` | An identity badge is visible |
+| `pumps` | A company name on a shirt and helmet stickers |
+| `pavers-close` | A team logo on a cap |
+| `pavers` | A face is partly visible |
+| `shingles` | A small figure with a cap |
+| `drywall` | Print on a shirt |
+| `condensers` | The maker’s label on the units |
+
+Before launch, a person must open each source link, check that the licence is still CC BY 2.0, and decide about the people and names above. Photos of real crews, with written permission, would be better than all of these.
+
+They were not replaced by drawings now: the site would lose its real job sites, and the test site is closed to the public. The product pictures are already original.
 
 ## Drawings, logo and type
 
