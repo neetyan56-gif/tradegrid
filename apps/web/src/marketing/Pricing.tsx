@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { Check, Minus } from 'lucide-react';
 import { isEntitled, type Catalog } from '@tradegrid/shared';
 import { priceLabel, useCatalog } from '../useCatalog';
-import { INDUSTRIES } from './industries';
+import { INDUSTRIES } from './tradeData';
 import { Closing, Faq, lead, PageMeta, StageTag, wrap } from './parts';
 
 const FOR: Record<string, string> = { free: 'To try it on real jobs', starter: 'For a small crew with steady paperwork', essential: 'For businesses that live by the phone', business: 'For several crews', enterprise: 'For more people than that' };

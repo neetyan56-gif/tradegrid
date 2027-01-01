@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { Camera } from 'lucide-react';
 import { Scene } from '../scenes';
-import { INDUSTRIES, type Industry } from './industries';
+import { INDUSTRIES, type Industry } from './tradeData';
 import { Actions, Closing, Faq, lead, PageMeta, Photo, StageTag, Window, wrap } from './parts';
 import { JOBS } from './demoData';
 import type { PhotoId } from './photos';

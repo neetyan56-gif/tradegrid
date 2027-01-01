@@ -4,7 +4,7 @@ import './marketing.css';
 import Demo from './Demo';
 import { Footer, Header } from './Header';
 import Home from './Home';
-import { INDUSTRIES } from './industries';
+import { INDUSTRIES } from './tradeData';
 import IndustryPage from './Industries';
 import { About, Credits, FaqPage, Guides, HelpPage, Privacy, Terms } from './Info';
 import { PageMeta, useArrival, wrap } from './parts';
