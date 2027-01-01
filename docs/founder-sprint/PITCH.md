@@ -52,6 +52,27 @@ Say it in your own words. Nothing here claims customers, revenue, funding or mar
 
 > We are looking for [five] businesses for a pilot, and for people who know this industry and will tell us where we are wrong.
 
+## Five minutes
+
+1. Thirty seconds: who you are, and why trades. [Your own true story. If you have none yet, say why this problem interests you.]
+2. Four and a half minutes: the founder demo, with the words in the [demo script](DEMO-SCRIPT.md#founder-demo). It already ends with the business model and the ask.
+
+Too long? Leave out Material Finder and Live Vision.
+
+## The problem, said carefully
+
+> Skilled trades businesses do more than complete jobs. They answer calls, schedule workers, manage customers, track materials, create invoices and find their next project. These responsibilities are often spread across multiple tools and manual processes. TradeGrid aims to bring them together.
+>
+> That is our current hypothesis. We are testing it by talking with potential customers.
+
+## Development began before the sprint
+
+Say this early and plainly:
+
+> The prototype you see was started before this event. What we do here is test whether the problem is real, with real trade businesses.
+
+Ask the organizers whether prototypes built earlier are allowed, and how they want you to mention them.
+
 ## How TradeGrid is different, said carefully
 
 Do **not** say “nobody else does this”. Established products already have AI that answers calls, and already do photo documentation.

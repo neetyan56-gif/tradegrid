@@ -20,7 +20,9 @@ const PAGES: Record<string, ReactNode> = {
 const Missing = () => <><PageMeta title="Page not found" description="This page does not exist." /><section className="blueprint on-dark"><div className={`${wrap} py-28 lg:py-40`}><h1 className="display text-6xl lg:text-8xl">Page not found</h1><p className="mt-6 text-lg">Check the address, or go to the <Link className="link" to="/">start page</Link>.</p></div></section></>;
 /** The public website. It has its own header, footer and styles, and shares only small parts with the app behind the login. */
 export default function Site() {
-  const { pathname, hash } = useLocation();
+  const { pathname, hash, search } = useLocation();
   useArrival(pathname, hash);
+  // Presenting fills the window: no menu above it and no footer below.
+  if (pathname === '/demo' && new URLSearchParams(search).has('stop')) return <div className="site presenting text-midnight"><main id="main" tabIndex={-1} className="flex min-h-0 flex-1 flex-col outline-none"><Demo /></main></div>;
   return <div className="site bg-white text-midnight"><Header /><main id="main" tabIndex={-1} className="outline-none"><Routes>{Object.entries(PAGES).map(([path, page]) => <Route key={path} path={path} element={page} />)}<Route path="*" element={<Missing />} /></Routes></main><Footer /></div>;
 }

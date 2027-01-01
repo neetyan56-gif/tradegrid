@@ -4,7 +4,7 @@ There are no dates, because the order depends on what pilot businesses say. Each
 
 ## Now: show it
 
-- Deploy this release to staging. *Waiting for: founder approval.*
+- Deploy the new demo to staging. *Waiting for: founder approval.*
 - Check the manual list on real phones. *Waiting for: founder.*
 - Talk to trade business owners before building more. *Waiting for: founder.*
 
@@ -38,4 +38,4 @@ The Network comes first, because it can be useful with a few businesses in one t
 
 ## Also asked for
 
-Recurring jobs, customer reminders, route planning, quotes, a phone app in the stores, accounting links.
+Material Finder with real supplier prices ([what it needs](../missions/03.14.md#material-finder-later)), recurring jobs, customer reminders, route planning, quotes, a phone app in the stores, accounting links.

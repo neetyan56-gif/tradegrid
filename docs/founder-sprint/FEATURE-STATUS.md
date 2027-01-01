@@ -6,7 +6,7 @@
 
 | Feature | Status | Notes |
 | --- | --- | --- |
-| Login and logout | Works | Auth0. New sign-ups are off |
+| Login and logout | Works | Auth0, tested by the founder on staging. New sign-ups are off |
 | Onboarding for six trades | Works | |
 | Owner dashboard | Works | Figures are counted from saved records |
 | Jobs, notes, materials, hours | Works | Jobs are archived, never deleted |
@@ -16,7 +16,7 @@
 | Team, roles, seat limits, hourly pay | Works | Pay is for the owner only |
 | Employee invitations | Works | The owner copies the link. The employee still needs an Auth0 login |
 | Worker app, My day | Works | |
-| TradeGrid Camera | Works | |
+| TradeGrid Camera | Works | Tested by the founder on a real phone |
 | Photos without signal | Works | They wait, encrypted, on the phone |
 | Company Photos, before and after | Works | On staging, photos stay on the device |
 | Shared photo storage | Planned | Written and tested. Needs approval of Cloudflare R2 |
@@ -41,5 +41,7 @@
 | Growth page | Works | Counted from saved records |
 | Plans | Simulated | Limits are enforced. Nothing is charged |
 | Public website, 21 pages | Works | Behind the site password |
-| Guided demo, 13 stops | Works | Fictional data in the browser |
+| Demo in three lengths: 8, 14 or 17 stops | Works | Fictional data in the browser, with presenter notes |
+| Material Finder | Simulated | In the demo only, not in the app. Suppliers, prices, stock and dictation are made up |
+| Real supplier prices | Planned | Needs agreements with suppliers |
 | Sample business, Summit Plumbing | Works | Staging only. Can be added and removed without touching your own records |

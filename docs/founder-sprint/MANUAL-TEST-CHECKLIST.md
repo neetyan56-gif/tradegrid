@@ -49,7 +49,7 @@ Sign-ups are off. First create a second test user in Auth0 with a verified `@exa
 
 ## Presentation
 
-- [ ] Go through `/demo?stop=1` to stop 13 on the computer and screen you will use.
+- [ ] Follow the [final checklist](FINAL-CHECKLIST.md), and go through `/demo?stop=1` to stop 14 on the computer and screen you will use.
 - [ ] Read the [pitch](PITCH.md) aloud with a clock.
 - [ ] Check the competitor pages again.
 

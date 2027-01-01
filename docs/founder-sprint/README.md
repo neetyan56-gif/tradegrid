@@ -4,8 +4,12 @@ Everything needed to present TradeGrid. TradeGrid is a prototype: no customers, 
 
 | Read this | For |
 | --- | --- |
-| [PITCH](PITCH.md) | 30 seconds, 90 seconds and 3 minutes, word for word |
-| [DEMO-SCRIPT](DEMO-SCRIPT.md) | The 5-minute and 10-minute demo, click by click, and what to do when something fails |
+| [CHEAT-SHEET](CHEAT-SHEET.md) | **One page to hold in your hand** |
+| [FINAL-CHECKLIST](FINAL-CHECKLIST.md) | What to do the evening before and ten minutes before |
+| [DEMO-SCRIPT](DEMO-SCRIPT.md) | The three demo lengths, stop by stop: what to click and what to say |
+| [PITCH](PITCH.md) | 30 seconds, 90 seconds, 3 minutes and 5 minutes |
+| [FALLBACK](FALLBACK.md) | When the internet, the site or the time runs out |
+| [CUSTOMER-INTERVIEWS](CUSTOMER-INTERVIEWS.md) | Questions for real trade businesses, and a sheet for their answers |
 | [PRODUCT-OVERVIEW](PRODUCT-OVERVIEW.md) | What TradeGrid is, for somebody who has never seen it |
 | [BUSINESS-MODEL](BUSINESS-MODEL.md) | Plans, credits, commission, and what is still a guess |
 | [TECHNICAL-ARCHITECTURE](TECHNICAL-ARCHITECTURE.md) | How it is built, in one page |
@@ -42,4 +46,5 @@ In [screenshots](screenshots). Fictional data, from a local copy of staging. The
 | Marketplace, fictional businesses | [view](screenshots/12-marketplace.png) |
 | Network, fictional businesses | [view](screenshots/13-network.png) |
 | Pricing | [view](screenshots/14-pricing.png) |
-| Guided demo | [view](screenshots/15-guided-demo.png) |
+| Founder demo, all 14 stops | [open the folder](demo-pictures) |
+| Founder demo on a phone | [view](screenshots/15-demo-phone.png) |

@@ -8,6 +8,7 @@ Say these before somebody finds them.
 - **No AI company.** Every AI answer is prepared or made by fixed rules.
 - **No live video.** Live Vision uses drawings or one camera picture that stays on the device.
 - **No email or text messages.** The owner copies invitation links and sends invoices themselves.
+- **No suppliers.** Material Finder is a concept in the demo. It knows five plumbing materials, and every supplier, price and distance is made up.
 - **No payments.** Payments are written down by hand.
 - **No photo storage on staging.** Photos stay in the browser of the phone that took them. A lost phone or cleared browser means lost photos.
 
@@ -26,8 +27,8 @@ Quotes, recurring jobs, customer reminders, route planning, maps, time clock, pa
 
 ## Not proven
 
-- The live login was not tested by the automated tests. They use a stand-in for Auth0.
-- Real iPhones and Android phones were not tested. A computer pretended to be a phone.
+- The automated tests use a stand-in for Auth0. The founder tested the real login on staging by hand.
+- The founder tested the camera on one real phone. Other phones were not tested: a computer pretended to be a phone.
 - Browsers other than Chromium were not tested.
 - Nobody outside the team has used it. No pilot, no interviews, no measured time saved.
 - The AI answers say nothing about how good a real AI would be.
