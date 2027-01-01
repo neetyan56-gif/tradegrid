@@ -14,7 +14,8 @@ Work done on `feature/staging-deployment` while the founder is away. Updated aft
 | [03.06 Employees, invitations and the field worker app](missions/03.06.md) | `40b1d7c` | 180 API, 44 browser |
 | [03.07 Invoices, expenses and job profit](missions/03.07.md) | `369f317` | 227 API, 50 browser |
 | [03.08 AI Intelligence and provider architecture](missions/03.08.md) | `3f7acc1` | 280 API, 56 browser |
-| [03.11 Public website and brand](missions/03.11.md) | The commit titled “Mission 03.11” | 281 API, 68 browser |
+| [03.11 Public website and brand](missions/03.11.md) | `629ca64`, `1debd99` | 281 API, 68 browser |
+| [03.09 Marketplace and growth](missions/03.09.md), [03.10 Professional Network](missions/03.10.md) | The commits titled “Missions 03.09 and 03.10” | 331 API, 71 browser |
 
 For each mission: TypeScript check, all API tests, all browser tests on a local copy of staging, production and staging website builds, and a dry run of both server builds. No test was skipped or weakened.
 
@@ -46,6 +47,10 @@ An AI overview, a receptionist with a playable simulated call, Live Vision, an i
 
 A public website with its own look, 21 pages, menus for desktop and phone, and a demo of a fictional plumbing company that never touches real records. Every feature is labelled as working, simulated or planned. No migration and no change to the server, permissions or Auth0. Choices, measurements and limits are in [Mission 03.11](missions/03.11.md); photo licences are in [Marketing pictures](architecture/marketing-assets.md).
 
+### Missions 03.09 and 03.10
+
+A marketplace and a network on one shared public profile: search in six trades, services, requests that become jobs, exact 5% commission, connections, subcontracting, referrals, messages between businesses that know each other, and a growth page counted from saved records. All businesses and customers are fictional, on staging only. Details: [Marketplace](missions/03.09.md), [Network](missions/03.10.md), [how it is built](architecture/marketplace-network.md).
+
 ## Pending database migrations
 
 | Migration | What it does | Risk |
@@ -55,6 +60,7 @@ A public website with its own look, 21 pages, menus for desktop and phone, and a
 | `0009_team.sql` | Adds five optional columns (name, job title, phone) and one index. Changes no saved data | Low, but **required before deploying**: Team, invitations and sample data need it |
 | `0010_finance.sql` | Adds one table, optional columns on invoices, payments and job costs, and four indexes. Changes no saved data | Low, but **required before deploying**: the dashboard, jobs, invoices and expenses need it |
 | `0011_intelligence.sql` | Adds detail columns to five tables and three indexes. Changes no saved data | Low, but **required before deploying**: the AI pages and sample data need it |
+| `0012_marketplace_network.sql` | Adds seven tables, optional columns on profiles, services, bookings, connections and referrals, and indexes. Changes no saved data | Low, but **required before deploying**: Marketplace, Network, the dashboard and sample data need it |
 
 ## Screenshots
 
@@ -164,6 +170,32 @@ Mission 03.11, in [docs/screenshots/03.11](screenshots/03.11). Whole pages, from
 | Demo dashboard | [view](screenshots/03.11/desktop-demo.png) | [view](screenshots/03.11/phone-demo.png) |
 | Demo AI request | [view](screenshots/03.11/desktop-demo-request.png) |  |
 
+Missions 03.09 and 03.10, in [03.09](screenshots/03.09) and [03.10](screenshots/03.10). Every business, customer and message is fictional.
+
+| | Desktop | Phone |
+| --- | --- | --- |
+| Marketplace | [view](screenshots/03.09/desktop-market.png) | [view](screenshots/03.09/phone-market.png) |
+| One trade | [view](screenshots/03.09/desktop-trade.png) | [view](screenshots/03.09/phone-trade.png) |
+| Businesses | [view](screenshots/03.09/desktop-businesses.png) | [view](screenshots/03.09/phone-businesses.png) |
+| Service and request form | [view](screenshots/03.09/desktop-service.png) | [view](screenshots/03.09/phone-service.png) |
+| Business page | [view](screenshots/03.09/desktop-business.png) | [view](screenshots/03.09/phone-business.png) |
+| Requests and commission | [view](screenshots/03.09/desktop-requests.png) | [view](screenshots/03.09/phone-requests.png) |
+| My services | [view](screenshots/03.09/desktop-listings.png) | [view](screenshots/03.09/phone-listings.png) |
+| Editing a service | [view](screenshots/03.09/desktop-listing.png) | [view](screenshots/03.09/phone-listing.png) |
+| My public profile | [view](screenshots/03.09/desktop-profile.png) | [view](screenshots/03.09/phone-profile.png) |
+| Growth | [view](screenshots/03.09/desktop-growth.png) | [view](screenshots/03.09/phone-growth.png) |
+| Inbox | [view](screenshots/03.09/desktop-inbox.png) | [view](screenshots/03.09/phone-inbox.png) |
+| Owner dashboard | [view](screenshots/03.09/desktop-dashboard.png) | [view](screenshots/03.09/phone-dashboard.png) |
+| Website, Marketplace | [view](screenshots/03.09/desktop-website.png) | [view](screenshots/03.09/phone-website.png) |
+| Public demo | [view](screenshots/03.09/desktop-demo.png) | [view](screenshots/03.09/phone-demo.png) |
+| Network | [view](screenshots/03.10/desktop-network.png) | [view](screenshots/03.10/phone-network.png) |
+| Finding businesses | [view](screenshots/03.10/desktop-directory.png) | [view](screenshots/03.10/phone-directory.png) |
+| Subcontracting | [view](screenshots/03.10/desktop-work.png) | [view](screenshots/03.10/phone-work.png) |
+| Referrals | [view](screenshots/03.10/desktop-referrals.png) | [view](screenshots/03.10/phone-referrals.png) |
+| Messages | [view](screenshots/03.10/desktop-list.png) | [view](screenshots/03.10/phone-list.png) |
+| One conversation | [view](screenshots/03.10/desktop-messages.png) | [view](screenshots/03.10/phone-messages.png) |
+| Website, Network | [view](screenshots/03.10/desktop-website.png) |  |
+
 ## Known bugs
 
 Numbers are from the audit. Number 5 was fixed in Mission 03.06.
@@ -185,7 +217,8 @@ Limits that are decisions, not bugs, are in [Mission 03.03](missions/03.03.md).
 | Dashboard, jobs, customers, calendar | Photo storage on staging: photos stay on the device until a bucket is approved |
 | Camera, photo library, job galleries, offline queue, approved reports | AI Walkthrough: transcription and report writing |
 | Team, invitations, roles, seat limits, hourly pay, My day | Sending invitations by email: the owner copies the link |
-| Materials, expenses, search, in-app notices | Marketplace, Network: preview pages |
+| Materials, expenses, search, in-app notices | Marketplace and Network: fictional businesses and customers, staging only |
+| Public profile, services, connections, referrals, subcontracting, messages and growth counts between staging accounts | Commission: arithmetic only, no money moves |
 | Invoices, payments written down by hand, print to PDF, expenses, job profit, exports | Delivering invoices, taking payments online, reading receipts (demonstration with fictional receipts) |
 | AI switches, receptionist settings, safety rules, request review and request to job, credit renewal | Calls, messages, picture observations and wording: labelled demonstrations, no credits used |
 | Public website, menus, pricing from the plan catalogue | `/demo`: fictional data kept in the browser, forgotten on reload |
@@ -194,7 +227,7 @@ Limits that are decisions, not bugs, are in [Mission 03.03](missions/03.03.md).
 ## Manual checks when the founder returns
 
 1. On the live site: complete a real Auth0 login, refresh, finish onboarding, log out, and log in to the same business. Automated tests use a stand-in for Auth0.
-2. Approve the deploy. Apply migrations 0007 to 0011 (`pnpm db:migrate:staging`), then `pnpm deploy:staging`, then `pnpm staging:check`.
+2. Approve the deploy. Apply migrations 0007 to 0012 (`pnpm db:migrate:staging`), then `pnpm deploy:staging`, then `pnpm staging:check`.
 3. Open one job in two browser windows, save both, and see the second asked to reload.
 4. On a real phone, edit a material and check that the buttons are easy to reach.
 5. On a real iPhone and a real Android phone: open Camera, allow it, switch cameras, try the flash, take three photos in airplane mode, and check they are not in the phone's own gallery.
@@ -212,3 +245,9 @@ Limits that are decisions, not bugs, are in [Mission 03.03](missions/03.03.md).
 17. Before choosing AI or phone companies, read [Connecting a real one](architecture/ai-providers.md#connecting-a-real-one).
 18. Walk through the public site on your own phone and computer, and read every headline. Say where the words do not sound like you.
 19. Before launch: check each photo licence and the people in them ([list](architecture/marketing-assets.md#before-launch)), have a lawyer write the privacy and terms pages, and choose a contact address.
+20. Remove and add the sample data again to get the fictional businesses. Open Marketplace, choose a trade, open a service and send a request. Under Requests, Sent to others, answer for the fictional business.
+21. Under Requests, For my business, accept the $200 request, check $10 and $190, press Create job, and find it in the calendar.
+22. In My profile, type a phone number in the description and see it refused. Then press Preview and check that nothing private is shown.
+23. In Network, accept a connection, write a message, and prepare and approve a referral. Then block a business and see it disappear.
+24. With two staging accounts: publish one profile and check that the other account sees only what the preview showed.
+25. Before real businesses or customers join, decide on the points in [Before real businesses join](architecture/marketplace-network.md#before-real-businesses-join).

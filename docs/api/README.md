@@ -102,6 +102,34 @@ Below `/workspaces/:id`. Managers may read; every change is for the owner only. 
 
 AI faults: 429 too many requests in a minute, 502 an answer that could not be trusted, 503 the service did not answer. No credits are used in any of these.
 
+### Marketplace and Network (Missions 03.09 and 03.10)
+
+Below `/workspaces/:id`. 404 on production. Managers and the owner may read; changes are for the owner unless marked. `?as=<business id>` acts for one of the owner's own fictional businesses. Business ids are public profile ids.
+
+| Method and path | Purpose |
+|---|---|
+| GET, PUT `/marketplace/profile` | The public profile. PUT `{ profile, published, showLogo }` |
+| GET `/marketplace/businesses`, `/businesses/:id` | `q`, `trade`, `area`, `availability`, `saved`, `page`. 12 a page |
+| PUT `/marketplace/businesses/:id/saved` | `{ saved }`. Managers too |
+| GET `/marketplace/services`, `/services/:id` | `q`, `trade`, `service`, `area`, `pricing`, `page`. 12 a page |
+| GET, POST `/marketplace/listings`; GET, PUT `/listings/:id` | The business's own services. A new one is a draft |
+| POST `/marketplace/listings/:id/status` | `draft`, `active`, `inactive` or `archived`. 422 without a public profile |
+| POST `/marketplace/services/:id/request` | A request from an invented customer. 409 when one is already open |
+| GET `/marketplace/requests` | `{ received, sent }`. Agreed prices and commission for the owner only |
+| POST `/marketplace/requests/:id/answer`, `/withdraw` | `{ status, amountCents }`: `accepted` or `declined`. 409 when already decided |
+| GET `/marketplace/growth` | Owner only. Counts of saved records and commission totals |
+| GET `/network` | Connections, suggestions, blocked businesses, what is waiting |
+| POST `/network/connections`, `/connections/:id` | Ask; then `accept`, `decline`, `withdraw` or `remove` |
+| GET, POST `/network/opportunities`; POST `/opportunities/:id/close`, `/interest` | Work for other businesses |
+| POST `/network/interests/:id` | `chosen`, `declined` or `withdrawn`. Choosing creates a request for that business |
+| GET, POST `/network/referrals` | Managers may prepare one. Needs `customerAgreed: true` |
+| POST `/network/referrals/:id` | `send`, `accept`, `decline` or `withdraw`. Accepting creates a request |
+| GET `/network/conversations`, `/conversations/:id`; POST `/conversations/:id/read` | Messages between two businesses |
+| POST `/network/messages` | 403 unless the two are connected or working together |
+| PUT `/network/blocks/:businessId`, POST `/network/reports` | Block or unblock; report |
+
+422 with a `field` when a public text holds a phone number, email address, link, street address or postal code.
+
 ### Photos and walkthroughs (Mission 03.05)
 
 Below `/workspaces/:id`. Employees reach only photos of jobs they are assigned to; anything else is 404.
