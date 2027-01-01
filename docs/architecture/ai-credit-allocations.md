@@ -42,4 +42,6 @@ Same method.
 | Construction | 45 | 0 | 335 | 450 | 450 | 3,320 |
 | Landscaping | 90 | 0 | 180 | 445 | 450 | 3,320 |
 
+Credits start again each month with the same split; see [Credits](ai-providers.md#credits).
+
 Free credits are one shared pool. Enterprise is agreed per customer.

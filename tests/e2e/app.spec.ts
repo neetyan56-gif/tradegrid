@@ -190,7 +190,7 @@ test('the sidebar remembers how it was left, and previews say what they are', as
   await page.reload();
   await expect(page.getByRole('button', { name: 'Expand sidebar' })).toBeVisible();
   await expect(page.getByRole('navigation', { name: 'Main navigation' }).getByRole('link', { name: 'Jobs' })).toBeVisible();
-  for (const [path, title] of [['inbox', 'Inbox'], ['marketplace', 'Marketplace'], ['network', 'Network'], ['receptionist', 'AI Receptionist'], ['vision', 'Live Vision']] as const) {
+  for (const [path, title] of [['marketplace', 'Marketplace'], ['network', 'Network']] as const) {
     await page.goto(`/app/${path}`);
     await heading(page, title);
     await expect(main(page).getByText('Not available yet.')).toBeVisible();
@@ -207,7 +207,7 @@ const session = await page.evaluate(() => fetch('/api/v1/auth/session').then(r =
   await page.goto('/app');
   const nav = page.getByRole('navigation', { name: 'Main navigation' });
   await expect(nav.getByRole('link', { name: 'Jobs' })).toBeVisible();
-  for (const name of ['Customers', 'Team', 'Invoices', 'Expenses']) await expect(nav.getByRole('link', { name })).toHaveCount(0);
+  for (const name of ['Customers', 'Team', 'Invoices', 'Expenses', 'Inbox', 'AI Intelligence', 'AI Receptionist', 'Live Vision']) await expect(nav.getByRole('link', { name })).toHaveCount(0);
   await expect(page.getByRole('link', { name: 'New job' })).toHaveCount(0);
 });
 
@@ -224,7 +224,7 @@ test.describe('on a phone', () => {
   test('every page fits, and the menu, new job and camera are in reach', async ({ page }) => {
     await newBusiness(page);
     await addSampleData(page);
-    for (const path of ['', '/jobs', '/jobs/new', '/customers', '/customers/new', '/calendar', '/calendar?view=day', '/calendar?view=upcoming', '/calendar?view=sites', '/team', '/my-day', '/invoices', '/expenses', '/photos', '/photos?view=list', '/camera', '/walkthrough', '/inbox', '/marketplace', '/network', '/receptionist', '/vision', '/credits', '/settings', '/settings?section=subscription', '/help']) {
+    for (const path of ['', '/jobs', '/jobs/new', '/customers', '/customers/new', '/calendar', '/calendar?view=day', '/calendar?view=upcoming', '/calendar?view=sites', '/team', '/my-day', '/invoices', '/expenses', '/photos', '/photos?view=list', '/camera', '/walkthrough', '/inbox', '/marketplace', '/network', '/intelligence', '/receptionist', '/receptionist?tab=settings', '/receptionist?tab=queue', '/vision', '/credits', '/settings', '/settings?section=subscription', '/help']) {
       await page.goto(`/app${path}`);
       await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
       await page.waitForLoadState('networkidle');

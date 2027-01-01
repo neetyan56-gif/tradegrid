@@ -8,7 +8,8 @@ import type { Env } from './env';
 import { batch } from './batch';
 import { audit, contains, daySchema, fail, isSample, pageOf, readBody, requireOwner } from './member';
 import { daysBetween, localToday } from './queries';
-import { PAPERS, receiptReader } from './receipts';
+import { PAPERS } from './receipts';
+import { providersOf, schemas, useProvider } from './providers';
 import { cleanJpeg, photoStore } from './storage';
 
 export const centsSchema = z.number({ invalid_type_error: 'Enter an amount' }).int('Enter an amount with at most two decimals').min(0).max(MAX_CENTS, 'That amount is too large');
@@ -90,7 +91,7 @@ money.post('/expenses', requireOwner, async c => {
   const { workspaceId } = c.var.member;
   const { timezone, currency, at } = await checked(c, input);
   if (input.materialId && input.category !== 'material') fail(400, 'Only a material can be matched to the job’s material list', 'category');
-  if (input.paperId && !receiptReader(c.env)) fail(404, 'Not found');
+  if (input.paperId && !providersOf(c.env).receipts) fail(404, 'Not found');
   if (!input.confirmed) {
     const same = await twin(c, input, currency, at, timezone);
     if (same) return c.json({ error: `This looks like a purchase that is already recorded${same.description ? ` (${same.description})` : ''}. Adding it again would count it twice.`, field: 'duplicate' }, 409);
@@ -184,14 +185,17 @@ money.get('/expenses/:expenseId/receipt', requireOwner, async c => {
 });
 
 money.get('/receipts/setup', requireOwner, async c => {
-  const reader = receiptReader(c.env);
+  const reader = providersOf(c.env).receipts;
   const { timezone } = await businessOf(c);
   return c.json<ReceiptSetup>({ reader: reader && { simulated: reader.simulated }, papers: reader?.simulated ? PAPERS(localToday(timezone)) : [], storage: !!photoStore(c.env) });
 });
 /** Reads, and saves nothing: the owner checks the answer and saves the expense. No credits are used while the reader is simulated. */
 money.post('/receipts/read', requireOwner, async c => {
-  const { paperId } = await readBody(c, z.object({ paperId: z.string().max(40) }));
+  const { paperId, key } = await readBody(c, z.object({ paperId: z.string().max(40), key: z.string().uuid().optional() }));
   const { timezone } = await businessOf(c);
-  return c.json<ReceiptReading>(await receiptReader(c.env)?.read({ paperId, today: localToday(timezone) }) ?? fail(404, 'Receipt not found'));
+  const today = localToday(timezone);
+  const reader = providersOf(c.env).receipts;
+  if (!reader || !PAPERS(today).some(p => p.id === paperId)) fail(404, 'Receipt not found');
+  return c.json<ReceiptReading>(await useProvider(c, reader, { featureId: 'receipt', units: 1, key: key ?? crypto.randomUUID() }, schemas.receipt, signal => reader.read({ picture: { paperId }, today }, signal), reading => reading));
 });
 export default money;

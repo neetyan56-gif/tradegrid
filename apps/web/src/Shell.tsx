@@ -20,7 +20,7 @@ function usePreferences() {
 function SidebarLink({ item, narrow }: { item: NavItem; narrow: boolean }) {
   const { icon: Icon, label } = item;
   const link = <NavLink to={item.to} end={item.to === '/app'} aria-label={narrow ? label : undefined} className={({ isActive }) => `flex min-h-9 items-center gap-2.5 rounded-md px-3 text-sm ${narrow ? 'justify-center' : ''} ${isActive ? 'bg-white/10 font-semibold text-white shadow-[inset_3px_0_0_var(--color-emerald-brand)]' : 'text-slate-300 hover:bg-white/10 hover:text-white'}`}>
-    <Icon size={18} aria-hidden className="shrink-0" />{!narrow && <><span className="min-w-0 flex-1">{label}</span>{item.preview && <span className="rounded border border-white/25 px-1 text-[0.6875rem] text-slate-300">Preview</span>}</>}</NavLink>;
+    <Icon size={18} aria-hidden className="shrink-0" />{!narrow && <><span className="min-w-0 flex-1">{label}</span>{item.tag && <span className="rounded border border-white/25 px-1 text-[0.6875rem] text-slate-300">{item.tag}</span>}</>}</NavLink>;
   return <li>{narrow ? <Tooltip text={label}>{link}</Tooltip> : link}</li>;
 }
 function Sidebar({ narrow = false }: { narrow?: boolean }) {

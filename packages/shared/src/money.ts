@@ -40,7 +40,7 @@ export interface InvoiceSuggestion {
   job: { id: string; number: number | null; title: string; customer_name: string };
   currency: string; existing: Pick<InvoiceRow, 'id' | 'number' | 'state'>[];
   draft: Omit<InvoiceInput, 'items'> & { items: (Omit<InvoiceLine, 'unitCents'> & { unitCents: number | null })[] };
-  labourRateSet: boolean;
+  /** The AI Invoice Builder is on and can be tried here. */ canAssist: boolean; labourRateSet: boolean;
 }
 export interface BillingSettings { email: string; phone: string; address: string; taxNumber: string; labourRateCents: number | null; labourRateCurrency: string | null; taxes: Tax[]; termsDays: number; notes: string; logo: string | null }
 

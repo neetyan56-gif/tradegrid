@@ -31,8 +31,7 @@ export async function useAddress(c: Context<Env>, customerId: string, address: A
   return { id, statements: [sql`INSERT INTO customer_addresses(id, workspace_id, customer_id, address_line, city, region, postal_code, country)
     SELECT ${id}, ${workspaceId}, ${customerId}, ${values[0]}, ${values[1]}, ${values[2]}, ${values[3]}, CASE currency WHEN 'USD' THEN 'US' ELSE 'CA' END FROM workspaces WHERE id = ${workspaceId}`] };
 }
-export async function newCustomer(c: Context<Env>, input: z.output<typeof customerSchema>) {
-  const id = crypto.randomUUID();
+export async function newCustomer(c: Context<Env>, input: z.output<typeof customerSchema>, id: string = crypto.randomUUID()) {
   const address = input.address && await useAddress(c, id, input.address);
   return { id, addressId: address?.id ?? null, statements: [
     sql`INSERT INTO customers(id, workspace_id, name, company_name, email, phone, notes, primary_address_id) VALUES (${id}, ${c.var.member.workspaceId}, ${input.name}, ${input.companyName || null}, ${input.email || null}, ${input.phone || null}, ${input.notes || null}, ${address?.id ?? null})`,

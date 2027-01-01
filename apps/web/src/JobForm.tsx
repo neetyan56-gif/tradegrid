@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { JOB_PRIORITIES, JOB_STATUSES, localDate, localTime, parseTime, type Address, type CustomerDetail, type CustomerRow, type JobDetail, type JobInput, type Page, type TeamMember } from '@tradegrid/shared';
+import { JOB_PRIORITIES, JOB_STATUSES, localDate, localTime, parseTime, type Address, type CustomerDetail, type CustomerRow, type JobDetail, type JobInput, type Page, type RequestRow, type TeamMember } from '@tradegrid/shared';
 import { useBusiness } from './business';
 import { AddressFields, addressText, CustomerFields, fieldError, NEW_CUSTOMER, NO_ADDRESS, toCustomer, type CustomerDraft } from './Customers';
 import { PRIORITY_LABEL, STATUS_LABEL } from './format';
@@ -14,8 +14,22 @@ export default function JobForm() {
   const { jobId } = useParams();
   const [params] = useSearchParams();
   if (jobId) return <EditJob url={path(`/jobs/${jobId}`)} />;
+  const request = params.get('request');
+  if (request) return <FromRequest url={path(`/requests/${request}`)} />;
   const customerId = params.get('customer');
   return <Editor timezone={timezone} initial={{ title: '', isNew: false, customerId, newCustomer: NEW_CUSTOMER, addressId: null, newAddress: NO_ADDRESS, category: '', description: '', date: params.get('date') ?? '', time: '', durationMinutes: 60, priority: 'normal', status: params.get('date') ? 'scheduled' : 'new_request', estimatedHours: '', actualHours: '', assignees: [] }} />;
+}
+/** The request fills in the form. Only saving it makes a job. */
+function FromRequest({ url }: { url: string }) {
+  const { timezone } = useBusiness();
+  const state = useApi<RequestRow>(url);
+  return <Loaded state={state} what="the request">{r => {
+    const { details: d } = r;
+    if (r.status !== 'needs_review') return <><PageHeader title="New job" /><p className="notice">This request was already decided. {r.job_id && <Link className="link" to={`/app/jobs/${r.job_id}`}>Open its job</Link>}</p></>;
+    return <Editor requestId={r.id} timezone={timezone} initial={{ title: (d.service ?? d.summary).slice(0, 120), isNew: !r.match, customerId: r.match?.id ?? null, newCustomer: { ...NEW_CUSTOMER, name: d.name, phone: d.phone, email: d.email, address: d.address ?? NO_ADDRESS }, addressId: null, newAddress: NO_ADDRESS, category: (d.service ?? '').slice(0, 60), description: r.description,
+      date: d.preferred?.date ?? '', time: d.preferred?.time ?? '', durationMinutes: 60, priority: d.urgency === 'normal' ? 'normal' : 'urgent', status: d.preferred ? 'scheduled' : 'new_request', estimatedHours: '', actualHours: '', assignees: [] }}
+      notice={<div className={`mb-4 ${d.advice ? 'notice-error' : 'notice'}`}><p>{d.advice ? <><strong>{d.hazard}.</strong> Make sure everyone is safe and emergency services are involved before you send anyone.</> : <>Filled in from a request by {d.name}. Check it, then create the job.{d.preferred && ' The time was asked for, not promised.'}</>}</p></div>} />;
+  }}</Loaded>;
 }
 function EditJob({ url }: { url: string }) {
   const { timezone } = useBusiness();
@@ -33,7 +47,7 @@ const DURATIONS = [30, 60, 90, 120, 180, 240, 360, 480];
 const durationLabel = (m: number) => (m < 60 ? `${m} minutes` : `${+(m / 60).toFixed(2)} hour${m === 60 ? '' : 's'}`);
 const CATEGORIES = ['Service call', 'Repair', 'Installation', 'Inspection', 'Maintenance', 'Quote visit'];
 
-function Editor({ id, version, initial, timezone }: { id?: string; version?: number; initial: Draft; timezone: string }) {
+function Editor({ id, requestId, notice, version, initial, timezone }: { id?: string; requestId?: string; notice?: ReactNode; version?: number; initial: Draft; timezone: string }) {
   const { path } = useBusiness();
   const navigate = useNavigate();
   const [d, setDraft] = useState(initial);
@@ -45,11 +59,11 @@ function Editor({ id, version, initial, timezone }: { id?: string; version?: num
     const { isNew, newCustomer, newAddress, ...rest } = d;
     const body: JobInput = { ...rest, customerId: isNew ? null : d.customerId, newCustomer: isNew ? toCustomer(newCustomer) : null, addressId: isNew || d.addressId === 'new' ? null : d.addressId, newAddress: !isNew && d.addressId === 'new' ? newAddress : null,
       date: d.date || null, time: d.time || null, estimatedHours: d.estimatedHours === '' ? null : Number(d.estimatedHours), actualHours: Number(d.actualHours || 0) };
-    const saved = await api<{ id: string }>(path(id ? `/jobs/${id}` : '/jobs'), { ...body, version }, id ? 'PUT' : 'POST');
+    const saved = await api<{ id: string }>(path(id ? `/jobs/${id}` : requestId ? `/requests/${requestId}/convert` : '/jobs'), { ...body, version }, id ? 'PUT' : 'POST');
     toast(id ? 'Job saved' : 'Job created');
     navigate(`/app/jobs/${saved.id}`, { replace: true });
   }); };
-  return <form noValidate onSubmit={submit} className="max-w-3xl"><PageHeader title={id ? 'Edit job' : 'New job'} />
+  return <form noValidate onSubmit={submit} className="max-w-3xl"><PageHeader title={id ? 'Edit job' : 'New job'} />{notice}
     <div className="space-y-4">
       <Section title="What needs doing">
         <TextField label="Job title" required maxLength={120} placeholder="Kitchen faucet replacement" value={d.title} error={at('title')} onChange={e => set({ title: e.target.value })} />

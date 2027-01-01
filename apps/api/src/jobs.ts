@@ -11,7 +11,7 @@ import { addressSchema, customerSchema, newCustomer, useAddress } from './custom
 import { centsSchema, EXPENSES, removeCost } from './money';
 
 const hours = z.number().min(0).max(10_000);
-const jobSchema = z.object({
+export const jobSchema = z.object({
   title: z.string().trim().min(1, 'Enter a job title').max(120),
   customerId: z.string().max(200).nullable(),
   newCustomer: customerSchema.nullable(),
@@ -43,7 +43,7 @@ async function findJob(c: Context<Env>): Promise<Found> {
 }
 
 /** Turns the editor's answers into columns, and proves that every id in them belongs to this business. */
-async function resolve(c: Context<Env>, input: z.output<typeof jobSchema>, current?: { id: string; customer_id: string }) {
+async function resolve(c: Context<Env>, input: z.output<typeof jobSchema>, current?: { id: string; customer_id: string }, newCustomerId?: string) {
   const db = drizzle(c.env.DB);
   const { workspaceId } = c.var.member;
   if (input.date && !input.time) fail(400, 'Choose a start time', 'time');
@@ -54,7 +54,7 @@ async function resolve(c: Context<Env>, input: z.output<typeof jobSchema>, curre
   let customerId = input.customerId;
   let addressId = input.addressId;
   if (input.newCustomer) {
-    const created = await newCustomer(c, input.newCustomer);
+    const created = await newCustomer(c, input.newCustomer, newCustomerId);
     statements.push(...created.statements);
     [customerId, addressId] = [created.id, created.addressId];
   } else {
@@ -111,23 +111,26 @@ jobs.get('/', async c => {
   return c.json<Page<JobRow>>({ items, total: count.n, page, pageSize });
 });
 
-jobs.post('/', requireManager, async c => {
-  const input = await readBody(c, jobSchema);
-  const r = await resolve(c, input);
+/** extra runs in the same all-or-nothing write. sample marks the job and a new customer as sample data. */
+export async function createJob(c: Context<Env>, input: z.output<typeof jobSchema>, from?: { requestId: string; sample: boolean; extra: (jobId: string) => SQL[] }) {
   const { workspaceId } = c.var.member;
-  const id = crypto.randomUUID();
+  const newId = (kind: string) => `${from?.sample ? `sample-${workspaceId}-${kind}-` : ''}${crypto.randomUUID()}`;
+  const r = await resolve(c, input, undefined, newId('customer'));
+  const id = newId('job');
   const { status, hold } = statusColumns(input.status);
   await batch(c.env.DB, [
     ...r.statements,
-    sql`INSERT INTO jobs(id, workspace_id, number, customer_id, address_id, title, description, category, priority, status, hold_state, scheduled_start, scheduled_end, estimated_labor_minutes, total_labor_minutes, completed_at)
-      VALUES (${id}, ${workspaceId}, (SELECT COALESCE(MAX(number), 0) + 1 FROM jobs WHERE workspace_id = ${workspaceId}), ${r.customerId}, ${r.addressId}, ${input.title}, ${input.description || null}, ${input.category || null}, ${input.priority},
+    sql`INSERT INTO jobs(id, workspace_id, request_id, number, customer_id, address_id, title, description, category, priority, status, hold_state, scheduled_start, scheduled_end, estimated_labor_minutes, total_labor_minutes, completed_at)
+      VALUES (${id}, ${workspaceId}, ${from?.requestId ?? null}, (SELECT COALESCE(MAX(number), 0) + 1 FROM jobs WHERE workspace_id = ${workspaceId}), ${r.customerId}, ${r.addressId}, ${input.title}, ${input.description || null}, ${input.category || null}, ${input.priority},
         ${status}, ${hold}, ${r.start}, ${r.end}, ${input.estimatedHours === null ? null : minutes(input.estimatedHours)}, ${minutes(input.actualHours)}, ${input.status === 'completed' ? new Date().toISOString() : null})`,
     ...assign(c, id, input.title, r.people),
     audit(c, 'job.created', 'job', id),
     statusEvent(c, id, input.status),
+    ...(from?.extra(id) ?? []),
   ]);
-  return c.json({ id }, 201);
-});
+  return id;
+}
+jobs.post('/', requireManager, async c => c.json({ id: await createJob(c, await readBody(c, jobSchema)) }, 201));
 
 jobs.get('/:jobId', async c => {
   const db = drizzle(c.env.DB);

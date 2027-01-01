@@ -348,8 +348,8 @@ describe('receipt reading demonstration', () => {
     const live = { ...t.env, APP_ORIGIN: 'https://tradegrid.example', AUTH_MODE: 'oidc' as const };
     const res = await send(live, `/workspaces/${s.id}/receipts/setup`, { cookie: s.owner.cookie });
     if (res.status === 200) expect(await res.json()).toMatchObject({ reader: null, papers: [] }); else expect(res.status).toBe(401);
-    const { receiptReader } = await import('../src/receipts');
-    expect(receiptReader(live)).toBeNull();
+    const { providersOf } = await import('../src/providers');
+    expect(Object.values(providersOf(live))).toEqual(Array(6).fill(null)); // receipts and every other AI service
   });
 });
 

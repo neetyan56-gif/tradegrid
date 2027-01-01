@@ -80,6 +80,28 @@ Below `/workspaces/:id`. Every row is for the owner only; anyone else gets 403. 
 | GET, PUT `/expenses/:expenseId/receipt` | The receipt picture (JPEG). 503 without storage |
 | GET `/receipts/setup`, POST `/receipts/read` | The receipt demonstration: fictional receipts and prepared answers. Uses no credits. 404 on production |
 
+### AI features (Mission 03.08)
+
+Below `/workspaces/:id`. Managers may read; every change is for the owner only. Nothing here uses credits while everything is simulated. 404 for the demonstrations on production.
+
+| Method and path | Purpose |
+|---|---|
+| GET `/intelligence` | What is simulated or not connected, requests waiting, recent activity |
+| GET `/intelligence/credits` | Credit months and the last entries of the credit history |
+| GET, PUT `/receptionist` | Settings, callers and past calls. 422 when the plan does not include it |
+| POST `/receptionist/calls` | `{ callId, scenarioId, time, problem }`. A simulated call. The client chooses the UUID, so repeating it is safe |
+| GET `/requests`, `/requests/:requestId` | Requests from calls, messages and sessions |
+| POST `/requests/:requestId/convert` | The same body as POST `/jobs`. 409 when it was already decided |
+| POST `/requests/:requestId/status` | `{ status }`: `rejected` or `needs_review` |
+| GET `/inbox`, POST `/inbox/sync` | Messages, and reading new ones. Each message is added once |
+| POST `/inbox/:messageId/status`, `/request` | Move a message, or make a request from it |
+| PUT `/inbox/:messageId/reply` | `{ reply }`. Saves the approved wording. Nothing is sent |
+| GET `/vision`, POST `/vision/observe` | Scenes, past sessions, and prepared observations for a drawn scene |
+| POST `/vision/sessions` | Needs `consent: true` and `checked: true`. 422 with field `outcome` when there is danger and the next step is not `emergency` |
+| POST `/jobs/:jobId/invoice-assist` | `{ key }`. A draft with the record behind each line and what is missing. Saves nothing |
+
+AI faults: 429 too many requests in a minute, 502 an answer that could not be trusted, 503 the service did not answer. No credits are used in any of these.
+
 ### Photos and walkthroughs (Mission 03.05)
 
 Below `/workspaces/:id`. Employees reach only photos of jobs they are assigned to; anything else is 404.

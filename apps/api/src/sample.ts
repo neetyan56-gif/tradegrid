@@ -57,7 +57,8 @@ const keyFor = (workspaceId: string) => (kind: string, n: number | string) => `s
 const sample = new Hono<Env>();
 sample.use('*', requireStaging, requireOwner);
 
-sample.get('/', async c => c.json(await drizzle(c.env.DB).get(sql`SELECT COUNT(*) AS jobs FROM jobs WHERE workspace_id = ${c.var.member.workspaceId} AND substr(id, 1, 7) = 'sample-'`)));
+sample.get('/', async c => c.json(await drizzle(c.env.DB).get(sql`SELECT COUNT(*) AS jobs, (SELECT COUNT(*) FROM requests WHERE workspace_id = ${c.var.member.workspaceId} AND substr(id, 1, 7) = 'sample-') + (SELECT COUNT(*) FROM inbox_messages WHERE workspace_id = ${c.var.member.workspaceId} AND substr(id, 1, 7) = 'sample-') AS results
+  FROM jobs WHERE workspace_id = ${c.var.member.workspaceId} AND substr(id, 1, 7) = 'sample-'`)));
 
 /** Every sample id is fixed for its business, so adding twice adds nothing and existing records are never overwritten. */
 sample.post('/', async c => {
@@ -125,6 +126,10 @@ sample.delete('/', async c => {
     removeFrom('job_status_events'),
     removeFrom('job_assignments'),
     sql`DELETE FROM jobs WHERE workspace_id = ${workspaceId} AND id IN (${removable})`,
+    // Everything the AI demonstrations made. A sample job that stays only loses its link to the request.
+    sql`UPDATE jobs SET request_id = NULL WHERE workspace_id = ${workspaceId} AND substr(request_id, 1, 7) = 'sample-'`,
+    ...['vision_sessions', 'call_sessions', 'inbox_messages', 'requests'].map(table => sql`DELETE FROM ${sql.raw(table)} WHERE ${mine}`),
+    sql`DELETE FROM notifications WHERE workspace_id = ${workspaceId} AND kind = 'simulated_call'`,
     sql`DELETE FROM customer_addresses WHERE workspace_id = ${workspaceId} AND customer_id IN (${unusedCustomer})`,
     sql`DELETE FROM customers WHERE workspace_id = ${workspaceId} AND id IN (${unusedCustomer})`,
     // The fictional team goes completely, also from real jobs they were tried out on.

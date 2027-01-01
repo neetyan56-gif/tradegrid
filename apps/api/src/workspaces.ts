@@ -18,6 +18,12 @@ import sample from './sample';
 import photos from './photos';
 import reports from './reports';
 import team from './team';
+import { ensurePeriod } from './credits';
+import requests from './requests';
+import receptionist from './receptionist';
+import inbox from './inbox';
+import vision from './vision';
+import intelligence from './intelligence';
 
 const onboardingSchema = z.object({
   name: z.string().trim().min(1, 'Enter your business name').max(120),
@@ -88,13 +94,14 @@ workspaces.post('/', requireUser, async c => {
 
 // Everything below one business needs a login and an active membership, including routes added later.
 workspaces.use('/:workspaceId/*', requireUser, requireMember);
-for (const [path, routes] of Object.entries({ 'jobs/:jobId/reports': reports, jobs, customers, photos, team, 'sample-data': sample })) workspaces.route(`/:workspaceId/${path}`, routes);
+for (const [path, routes] of Object.entries({ 'jobs/:jobId/reports': reports, jobs, customers, photos, team, requests, receptionist, inbox, vision, intelligence, 'sample-data': sample })) workspaces.route(`/:workspaceId/${path}`, routes);
 for (const routes of [money, invoices, overview, settings]) workspaces.route('/:workspaceId', routes);
 
 workspaces.get('/:workspaceId/dashboard', async c => {
   const { workspaceId, role } = c.var.member;
   const db = drizzle(c.env.DB);
   const now = new Date().toISOString();
+  await ensurePeriod(c.env.DB, workspaceId); // starts the next month of credits when the last one ended
   const [workspace, subscription, seats, features, credits] = await Promise.all([
     db.get<Dashboard['workspace']>(sql`SELECT w.id, w.name, w.trade_id, t.name AS trade_name, b.service_area, b.description, w.team_size, w.timezone, w.currency
       FROM workspaces w JOIN trades t ON t.id = w.trade_id LEFT JOIN business_profiles b ON b.workspace_id = w.id WHERE w.id = ${workspaceId}`),

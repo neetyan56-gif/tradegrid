@@ -1,13 +1,13 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { Ban, FileText, Pencil, Plus, Printer, Send, Trash2 } from 'lucide-react';
-import { invoiceTotals, jobNumber, LINE_KINDS, lineCents, MAX_CENTS, MAX_LINES, PAYMENT_METHODS, type InvoiceDetail, type InvoiceInput, type InvoicePayment, type InvoiceState, type InvoiceSuggestion, type LineKind, type Party, type PaymentMethod, type Tax } from '@tradegrid/shared';
+import { Ban, Check, FileText, Pencil, Plus, Printer, Send, Sparkles, Trash2, TriangleAlert } from 'lucide-react';
+import { invoiceTotals, jobNumber, LINE_KINDS, lineCents, MAX_CENTS, MAX_LINES, PAYMENT_METHODS, type InvoiceAssist, type InvoiceDetail, type InvoiceInput, type InvoicePayment, type InvoiceState, type InvoiceSuggestion, type LineKind, type Party, type PaymentMethod, type Tax } from '@tradegrid/shared';
 import { useBusiness } from './business';
 import { fieldError } from './Customers';
 import { dateLabel, exact, fullDate, INVOICE_LABEL, toCents, toRate } from './format';
 import { JobSelect } from './Money';
 import { api, useAction, useApi, type ApiError } from './session';
-import { ConfirmDialog, Dialog, EmptyState, FormError, InvoiceTag, Loaded, PageHeader, Panel, SampleTag, SelectField, TextArea, TextField, toast } from './ui';
+import { ConfirmDialog, DemoTag, Dialog, EmptyState, FormError, InvoiceTag, Loaded, PageHeader, Panel, SampleTag, SelectField, TextArea, TextField, toast } from './ui';
 
 const longDate = (date: string) => dateLabel(date, { month: 'long', day: 'numeric', year: 'numeric' });
 const amountText = (cents: number | null) => (cents === null ? '' : (cents / 100).toFixed(2));
@@ -34,12 +34,13 @@ const KIND: Record<LineKind, { title: string; add: string; what: string; quantit
 let lastKey = 0;
 const toText = (items: Draft['items']): LineText[] => LINE_KINDS.flatMap(kind => items.filter(i => i.kind === kind)).map(i => ({ key: ++lastKey, kind: i.kind, description: i.description, quantity: String(i.quantity), price: amountText(i.unitCents) }));
 
-function InvoiceForm({ start, currency, action, onSave, notice }: { start: Draft; currency: string; action: string; onSave: (input: InvoiceInput) => Promise<unknown>; notice?: ReactNode }) {
+function InvoiceForm({ start, currency, action, onSave, notice, confirm }: { start: Draft; currency: string; action: string; confirm?: string; onSave: (input: InvoiceInput) => Promise<unknown>; notice?: ReactNode }) {
   const [d, setDraft] = useState({ work: start.work, notes: start.notes, issueDate: start.issueDate, dueDate: start.dueDate });
   const [items, setItems] = useState(() => toText(start.items));
   const [taxes, setTaxes] = useState(() => taxText(start.taxes));
   const [discount, setDiscount] = useState(start.discountRate !== null ? { type: 'rate', text: String(start.discountRate / 1000) } : start.discountCents ? { type: 'amount', text: amountText(start.discountCents) } : { type: '', text: '' });
   const { busy, error, run } = useAction();
+  const [checked, setChecked] = useState(!confirm);
   const setLine = (key: number, change: Partial<LineText>) => setItems(items.map(i => (i.key === key ? { ...i, ...change } : i)));
   const add = (kind: LineKind) => setItems(LINE_KINDS.flatMap(k => [...items.filter(i => i.kind === k), ...(k === kind ? [{ key: ++lastKey, kind, description: '', quantity: '1', price: '' }] : [])]));
   const input = {
@@ -69,7 +70,7 @@ function InvoiceForm({ start, currency, action, onSave, notice }: { start: Draft
     <div className="space-y-5 xl:sticky xl:top-20"><Panel title="Summary"><div className="grid grid-cols-2 gap-3 xl:grid-cols-1"><TextField label="Issue date" type="date" value={d.issueDate} error={fieldError(error, 'issueDate')} onChange={e => setDraft({ ...d, issueDate: e.target.value })} /><TextField label="Due date" type="date" value={d.dueDate} error={fieldError(error, 'dueDate')} onChange={e => setDraft({ ...d, dueDate: e.target.value })} /></div>
       <dl aria-label="Totals" className="mt-5 space-y-1.5 border-t border-slate-200 pt-4 text-sm"><Sum label="Items" value={exact(totals.itemsCents, currency)} />{totals.discountCents > 0 && <Sum label="Discount" value={`−${exact(totals.discountCents, currency)}`} />}{totals.taxes.map((t, i) => <Sum key={i} label={`${t.name || 'Tax'} ${t.rate / 1000}%`} value={exact(t.cents, currency)} />)}<Sum strong label={`Total (${currency})`} value={exact(totals.totalCents, currency)} /></dl>
       {unpriced > 0 && <p className="mt-3 text-sm font-medium text-red-800">{unpriced === 1 ? 'One line has' : `${unpriced} lines have`} no price yet.</p>}
-      <div className="mt-4 space-y-3"><FormError error={error} /><button className="button w-full" disabled={busy}>{busy ? 'Saving…' : action}</button><p className="text-sm text-slate-600">Saves a draft. You check the finished page before anything counts as sent.</p></div></Panel></div>
+      <div className="mt-4 space-y-3"><FormError error={error} />{confirm && <label className="flex cursor-pointer gap-3 text-sm"><input type="checkbox" className="mt-0.5 size-4 shrink-0 accent-emerald-brand" checked={checked} onChange={e => setChecked(e.target.checked)} />{confirm}</label>}<button className="button w-full" disabled={busy || !checked}>{busy ? 'Saving…' : action}</button><p className="text-sm text-slate-600">Saves a draft. You check the finished page before anything counts as sent.</p></div></Panel></div>
   </form>;
 }
 const Sum = ({ label, value, strong }: { label: string; value: string; strong?: boolean }) => <div className={`flex justify-between gap-4 ${strong ? 'border-t border-slate-300 pt-2 text-base font-bold' : ''}`}><dt>{label}</dt><dd className="tabular-nums">{value}</dd></div>;
@@ -86,13 +87,21 @@ function FromJob({ jobId }: { jobId: string }) {
   const navigate = useNavigate();
   const state = useApi<InvoiceSuggestion>(path(`/jobs/${jobId}/invoice-draft`));
   const [another, setAnother] = useState(false);
-  return <Loaded state={state} what="the invoice">{({ job, currency, existing, draft, labourRateSet }) => <>
+  const [assisted, setAssisted] = useState<InvoiceAssist | null>(null);
+  const assistant = useAction();
+  const [key] = useState(() => crypto.randomUUID());
+  return <Loaded state={state} what="the invoice">{({ job, currency, existing, draft, labourRateSet, canAssist }) => <>
     <PageHeader title="New invoice" intro={<>For {job.customer_name}, <Link className="link" to={`/app/jobs/${job.id}`}>{jobNumber(job.number)}, {job.title}</Link></>} />
     {existing.length > 0 && !another ? <div className="card max-w-xl p-5"><h2 className="font-semibold">This job already has an invoice</h2><ul className="mt-3 space-y-2 text-sm">{existing.map(i => <li key={i.id} className="flex items-center gap-3"><Link className="link" to={`/app/invoices/${i.id}`}>{i.number}</Link><InvoiceTag state={i.state} /></li>)}</ul><p className="mt-4 text-sm">Create another only for work that is not on {existing.length === 1 ? 'it' : 'them'} yet. It starts empty, so nothing is charged twice.</p><button type="button" className="button-quiet mt-4" onClick={() => setAnother(true)}>Create another invoice</button></div>
-      : <InvoiceForm start={draft} currency={currency} action="Save draft" onSave={async input => { const { id } = await api<{ id: string }>(path('/invoices'), { ...input, jobId: job.id, another }); toast('Draft saved'); navigate(`/app/invoices/${id}`, { replace: true }); }}
-        notice={!existing.length && <div className="notice"><p>{draft.items.length ? 'Filled in from the job. Check every line before you save.' : 'This job has no hours or priced work yet, so add the lines yourself.'}</p>{!labourRateSet && draft.items.some(i => i.kind === 'labour') && <p className="mt-1">You have not set what customers pay per hour. Enter a rate below, or <Link className="link" to="/app/settings?section=billing">set it once in Settings</Link>. Your team’s wages are never used here.</p>}</div>} />}
+      : <InvoiceForm key={assisted ? 'assisted' : 'job'} start={assisted?.draft ?? draft} confirm={assisted ? 'I checked every line, and this work was done.' : undefined} currency={currency} action="Save draft" onSave={async input => { const { id } = await api<{ id: string }>(path('/invoices'), { ...input, jobId: job.id, another }); toast('Draft saved'); navigate(`/app/invoices/${id}`, { replace: true }); }}
+        notice={!existing.length && (assisted ? <Sources draft={assisted.draft} {...assisted.assist} /> : <div className="notice"><p>{draft.items.length ? 'Filled in from the job. Check every line before you save.' : 'This job has no hours or priced work yet, so add the lines yourself.'}</p>{!labourRateSet && draft.items.some(i => i.kind === 'labour') && <p className="mt-1">You have not set what customers pay per hour. Enter a rate below, or <Link className="link" to="/app/settings?section=billing">set it once in Settings</Link>. Your team’s wages are never used here.</p>}
+          {canAssist && <div className="mt-3 flex flex-wrap items-center gap-3 border-t border-emerald-brand/30 pt-3"><button type="button" className="button-quiet" disabled={assistant.busy} onClick={() => void assistant.run(async () => setAssisted(await api<InvoiceAssist>(path(`/jobs/${jobId}/invoice-assist`), { key })))}><Sparkles size={16} aria-hidden />{assistant.busy ? 'Drafting…' : 'Try AI Invoice Builder'}</button><p className="text-slate-700">Shows where each line comes from and what is missing. Simulated, no credits used.</p></div>}<FormError error={assistant.error} /></div>)} />}
   </>}</Loaded>;
 }
+const Sources = ({ draft, sources, missing }: { draft: InvoiceSuggestion['draft'] } & InvoiceAssist['assist']) => <Panel title="Where this draft comes from" action={<DemoTag />}><div className="grid gap-5 text-sm md:grid-cols-2">
+  <div><h3 className="font-semibold">From your records</h3>{sources.length ? <ul className="mt-2 space-y-2">{sources.map((s, i) => <li key={i} className="flex gap-2"><Check size={16} aria-hidden className="mt-0.5 shrink-0 text-emerald-brand" /><span>{draft.items[i]!.description}<span className="block text-slate-600">{s}</span></span></li>)}</ul> : <p className="mt-2 text-slate-600">No work is recorded, so there are no lines.</p>}</div>
+  <div><h3 className="font-semibold">Check this yourself</h3>{missing.length ? <ul className="mt-2 space-y-2">{missing.map(m => <li key={m} className="flex gap-2"><TriangleAlert size={16} aria-hidden className="mt-0.5 shrink-0 text-amber-700" />{m}</li>)}</ul> : <p className="mt-2 text-slate-600">Nothing is missing. Prices and hours still need your eye.</p>}</div></div>
+  <p className="mt-4 border-t border-slate-100 pt-3 text-sm text-slate-600">Work, quantities and prices are never invented. Today’s wording is copied from the job. A connected AI service would only reword it.</p></Panel>;
 export function EditInvoice() {
   const { path } = useBusiness();
   const { invoiceId } = useParams();

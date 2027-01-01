@@ -24,7 +24,7 @@ export const requireOwner = createMiddleware<Env>(async (c, next) => (c.var.memb
 export const requireManager = createMiddleware<Env>(async (c, next) => (canManage(c.var.member.role) ? next() : c.json({ error: 'Manager access required' }, 403)));
 
 /** Stops the request with the same error shape as every other route. */
-export function fail(status: 400 | 403 | 404 | 409 | 410 | 422, error: string, field?: string): never {
+export function fail(status: 400 | 403 | 404 | 409 | 410 | 422 | 429 | 502 | 503, error: string, field?: string): never {
   throw new HTTPException(status, { res: Response.json({ error, field }, { status, headers: { 'Cache-Control': 'no-store' } }) });
 }
 export async function readBody<T extends z.ZodTypeAny>(c: Context<Env>, schema: T): Promise<z.output<T>> {

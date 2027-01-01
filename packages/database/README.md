@@ -9,6 +9,7 @@ The approved Mission 02.05 SQL is preserved unchanged. `0002_security_privacy.sq
 - `0008_photos.sql` (Mission 03.05) adds photo details to `job_files`, and the tables `photo_device_keys` and `job_reports`. Photos do not work before it is applied.
 - `0009_team.sql` (Mission 03.06) adds a job title and phone to `memberships`, and a name, job title and phone to `invitations`. Team pages, invitations and sample data do not work before it is applied.
 - `0010_finance.sql` (Mission 03.07) adds the table `billing_settings`, new columns on `invoices`, `invoice_items`, `payments` and `job_costs`, and four indexes. The dashboard, jobs, invoices, expenses and sample data do not work before it is applied.
+- `0011_intelligence.sql` (Mission 03.08) adds detail columns to `requests`, `receptionist_settings`, `call_sessions`, `vision_sessions` and `inbox_messages`, and three indexes. The AI pages and sample data do not work before it is applied.
 
 `jobs.status` cannot store "new request" or "on hold" without rebuilding a table that eight others point to, so `jobs.hold_state` carries those two. Always read the status with `STATUS` and write it with `statusColumns` in `apps/api/src`.
 
@@ -18,4 +19,4 @@ The database has 57 tables.
 
 ## Migration order
 
-**Number the security/privacy migration 0011, not 0002.** (0006 to 0010 are taken.) Wrangler applies any missing file in name order, so a late 0002 runs after 0005 on existing databases but before 0003 on new ones. An additive 0002 was tested both ways and gave the same schema. One that rebuilds `workspaces` or edits `plan_features` or `trade_features` could behave differently, or drop the 0003 columns.
+**Number the security/privacy migration 0012, not 0002.** (0006 to 0011 are taken.) Wrangler applies any missing file in name order, so a late 0002 runs after 0005 on existing databases but before 0003 on new ones. An additive 0002 was tested both ways and gave the same schema. One that rebuilds `workspaces` or edits `plan_features` or `trade_features` could behave differently, or drop the 0003 columns.

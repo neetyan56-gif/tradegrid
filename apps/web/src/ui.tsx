@@ -109,4 +109,5 @@ export const InvoiceTag = ({ state }: { state: InvoiceState }) => <span classNam
 export const PriorityTag = ({ priority }: { priority: JobPriority }) => (priority === 'normal' ? null : <span className={`tag ${{ low: 'text-slate-600 ring-1 ring-slate-300 ring-inset', high: 'bg-orange-100 text-orange-900', urgent: 'bg-red-100 text-red-900' }[priority]}`}>{PRIORITY_LABEL[priority]}</span>);
 export const SampleTag = ({ show }: { show: number | boolean }) => (show ? <span className="tag border border-dashed border-slate-400 text-slate-600">Sample</span> : null);
 export const PreviewTag = () => <span className="tag bg-amber-100 text-amber-900">Preview</span>;
+export const DemoTag = () => <span className="tag bg-violet-100 text-violet-900">Simulated</span>;
 export const Avatar = ({ text }: { text: string }) => <span aria-hidden className="grid size-8 shrink-0 place-items-center rounded-full bg-midnight text-xs font-semibold text-white">{text}</span>;

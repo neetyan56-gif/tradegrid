@@ -2,9 +2,12 @@ import { Hono, type Context } from 'hono';
 import { drizzle } from 'drizzle-orm/d1';
 import { sql, type SQL } from 'drizzle-orm';
 import { z } from 'zod';
-import { addDays, INVOICE_STATES, invoiceTotals, jobProfit, LINE_KINDS, MAX_CENTS, MAX_LINES, PAYMENT_METHODS, type BillingSettings, type Expense, type InvoiceDetail, type InvoiceRow, type InvoiceState, type InvoiceSuggestion, type JobProfit, type Page, type Party, type Tax } from '@tradegrid/shared';
+import { addDays, INVOICE_STATES, invoiceTotals, jobProfit, LINE_KINDS, MAX_CENTS, MAX_LINES, PAYMENT_METHODS, type BillingSettings, type Expense, type InvoiceDetail, type InvoiceRow, type InvoiceState, type InvoiceAssist, type InvoiceSuggestion, type JobProfit, type Page, type Party, type Tax, withoutContacts } from '@tradegrid/shared';
 import type { Env } from './env';
 import { batch } from './batch';
+import { ProviderError } from './providerTypes';
+import { providersOf, schemas, useProvider } from './providers';
+import { needFeature } from './requests';
 import { audit, contains, daySchema, fail, isSample, pageOf, readBody, requireOwner } from './member';
 import { businessOf, centsSchema, csv, dollars, EXPENSES, EXPORT_LIMIT, moneyDay } from './money';
 import { ADDRESS, labourOf, localToday } from './queries';
@@ -111,27 +114,59 @@ type InvoiceJob = InvoiceSuggestion['job'] & { customer_id: string; description:
 const findJob = async (c: Context<Env>, jobId: string) => await drizzle(c.env.DB).get<InvoiceJob | undefined>(sql`SELECT j.id, j.number, j.title, cu.name AS customer_name, j.customer_id, j.description, j.total_labor_minutes AS minutes FROM jobs j JOIN customers cu ON cu.workspace_id = j.workspace_id AND cu.id = j.customer_id WHERE j.workspace_id = ${c.var.member.workspaceId} AND j.id = ${jobId}`) ?? fail(404, 'Job not found');
 
 /** Reads only what customers pay. Cost prices and wages never fill an invoice: where no customer price exists, the owner has to enter one. */
-invoices.get('/jobs/:jobId/invoice-draft', requireOwner, async c => {
+/** The draft, and for each line the record it came from. Only recorded work gets a line. */
+async function suggest(c: Context<Env>, jobId: string) {
   const db = drizzle(c.env.DB);
-  const { customer_id: _, description, minutes, ...job } = await findJob(c, c.req.param('jobId'));
+  const { customer_id: _, description, minutes, ...job } = await findJob(c, jobId);
   const { workspaceId } = c.var.member;
   const { timezone, currency } = await businessOf(c);
   const today = localToday(timezone);
-  const [billing, existing, costs] = await Promise.all([
+  const [billing, existing, costs, assistant] = await Promise.all([
     billingOf(c),
     db.all<InvoiceSuggestion['existing'][number]>(sql`SELECT i.id, i.number, ${state(today)} AS state FROM invoices i WHERE i.workspace_id = ${workspaceId} AND i.job_id = ${job.id} AND i.status <> 'void' ORDER BY i.rowid`),
     db.all<Expense>(sql`${EXPENSES} WHERE k.workspace_id = ${workspaceId} AND k.job_id = ${job.id} ORDER BY k.rowid`),
+    db.get<{ enabled: number } | undefined>(sql`SELECT enabled FROM workspace_features WHERE workspace_id = ${workspaceId} AND feature_id = 'invoice'`),
   ]);
   const rate = billing.labourRateCurrency === currency ? billing.labourRateCents : null;
-  const items: InvoiceSuggestion['draft']['items'] = existing.length ? [] : [ // a second invoice starts empty, so no work is billed twice
-    ...(minutes ? [{ kind: 'labour' as const, description: `Labour: ${job.title}`.slice(0, 200), quantity: Math.round(minutes / 60 * 1000) / 1000, unitCents: rate }] : []),
-    ...costs.filter(k => k.category === 'material').map(k => ({ kind: 'material' as const, description: k.description ?? 'Material', quantity: k.quantity ?? 1, unitCents: k.currency === currency ? k.sell_cents : null })),
-    ...costs.filter(k => k.category !== 'material' && k.sell_cents !== null).map(k => ({ kind: 'charge' as const, description: k.description ?? k.category[0]!.toUpperCase() + k.category.slice(1), quantity: 1, unitCents: k.currency === currency ? k.sell_cents : null })),
+  const lines: { id: string; source: string; item: InvoiceSuggestion['draft']['items'][number] }[] = existing.length ? [] : [ // a second invoice starts empty, so no work is billed twice
+    ...(minutes ? [{ id: 'labour', source: 'Hours recorded on the job', item: { kind: 'labour' as const, description: `Labour: ${job.title}`.slice(0, 200), quantity: Math.round(minutes / 60 * 1000) / 1000, unitCents: rate } }] : []),
+    ...costs.filter(k => k.category === 'material').map(k => ({ id: k.id, source: 'Material recorded on the job', item: { kind: 'material' as const, description: k.description ?? 'Material', quantity: k.quantity ?? 1, unitCents: k.currency === currency ? k.sell_cents : null } })),
+    ...costs.filter(k => k.category !== 'material' && k.sell_cents !== null).map(k => ({ id: k.id, source: 'Cost with a customer price', item: { kind: 'charge' as const, description: k.description ?? k.category[0]!.toUpperCase() + k.category.slice(1), quantity: 1, unitCents: k.currency === currency ? k.sell_cents : null } })),
   ].slice(0, MAX_LINES);
-  return c.json<InvoiceSuggestion>({
-    job, currency, existing, labourRateSet: rate !== null,
-    draft: { work: [job.title, description].filter(Boolean).join('\n').slice(0, 2000), notes: billing.notes, issueDate: today, dueDate: addDays(today, billing.termsDays), items, discountCents: 0, discountRate: null, taxes: billing.taxes },
-  });
+  const suggestion: InvoiceSuggestion = {
+    job, currency, existing, labourRateSet: rate !== null, canAssist: !!assistant?.enabled && !!providersOf(c.env).language,
+    draft: { work: [job.title, description].filter(Boolean).join('\n').slice(0, 2000), notes: billing.notes, issueDate: today, dueDate: addDays(today, billing.termsDays), items: lines.map(l => l.item), discountCents: 0, discountRate: null, taxes: billing.taxes },
+  };
+  return { suggestion, lines, description: description ?? '', unbilled: costs.filter(k => k.category !== 'material' && k.sell_cents === null).length };
+}
+invoices.get('/jobs/:jobId/invoice-draft', requireOwner, async c => c.json<InvoiceSuggestion>((await suggest(c, c.req.param('jobId'))).suggestion));
+
+/** AI may reword a recorded line. It cannot add one, drop one, or bring in a number that no record has. */
+export function checkedWords(words: { work: string; lines: { recordId: string; description: string }[] }, records: { id: string; text: string }[], known: string) {
+  const numbers = (s: string) => s.match(/\d+([.,]\d+)?/g) ?? [];
+  const real = new Set(numbers([known, ...records.map(r => r.text)].join(' ')));
+  const sameLines = words.lines.length === records.length && records.every(r => words.lines.filter(l => l.recordId === r.id).length === 1);
+  if (!sameLines || numbers([words.work, ...words.lines.map(l => l.description)].join(' ')).some(n => !real.has(n))) throw new ProviderError('invalid_output', 'invented work');
+  return { work: words.work, descriptions: records.map(r => words.lines.find(l => l.recordId === r.id)!.description) };
+}
+/** Saves nothing. The owner checks every line, and only then saves the draft through the normal route. */
+invoices.post('/jobs/:jobId/invoice-assist', requireOwner, async c => {
+  const { key } = await readBody(c, z.object({ key: z.string().uuid() }));
+  const { language } = providersOf(c.env);
+  if (!language) fail(404, 'Not found');
+  await needFeature(c, 'invoice');
+  const { suggestion, lines, description, unbilled } = await suggest(c, c.req.param('jobId'));
+  const { draft, job } = suggestion;
+  if (suggestion.existing.length) return c.json<InvoiceAssist>({ ...suggestion, assist: { sources: [], missing: [] } });
+  const records = lines.map(l => ({ id: l.id, text: l.item.description }));
+  const { work, descriptions } = await useProvider(c, language, { featureId: 'invoice', units: 1, key: `invoice:${key}` }, schemas.invoiceWords, signal => language.invoiceWords({ title: job.title, description: withoutContacts(description), records }, signal), words => checkedWords(words, records, `${job.title} ${description}`));
+  const done = (await drizzle(c.env.DB).get<{ status: string }>(sql`SELECT status FROM jobs WHERE workspace_id = ${c.var.member.workspaceId} AND id = ${job.id}`)).status === 'completed';
+  const has = (kind: string) => draft.items.some(i => i.kind === kind);
+  const unpriced = draft.items.filter(i => i.kind !== 'labour' && i.unitCents === null).length;
+  return c.json<InvoiceAssist>({ ...suggestion, draft: { ...draft, work, items: draft.items.map((i, n) => ({ ...i, description: descriptions[n]! })) }, assist: { sources: lines.map(l => l.source), missing: [
+    ...(done ? [] : ['This job is not marked as completed. Charge only for work that was done.']), ...(has('labour') ? [] : ['No hours are recorded, so there is no labour line.']), ...(has('labour') && !suggestion.labourRateSet ? ['You have not set what customers pay per hour.'] : []),
+    ...(has('material') ? [] : ['No materials are recorded.']), ...(unpriced ? [`${unpriced} recorded ${unpriced === 1 ? 'item has' : 'items have'} no customer price.`] : []), ...(unbilled ? [`${unbilled} other ${unbilled === 1 ? 'cost has' : 'costs have'} no customer price, so ${unbilled === 1 ? 'it was' : 'they were'} left out.`] : []),
+  ] } });
 });
 
 invoices.post('/invoices', requireOwner, async c => {
