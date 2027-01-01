@@ -166,12 +166,12 @@ describe('search', () => {
     expect(pages[0]!.items).toHaveLength(12);
     expect(new Set(pages.flatMap(p => p.items.map(b => b.id))).size).toBe(Math.min(before + 13, 24));
     // Saving is personal.
-    const summit = (await s.get<Page<BusinessCard>>('/marketplace/businesses?q=summit')).items[0]!;
-    await s.post(`/marketplace/businesses/${summit.id}/saved`, { saved: true }, 'PUT');
-    await s.post(`/marketplace/businesses/${summit.id}/saved`, { saved: true }, 'PUT');
-    expect(await businesses('saved=1')).toEqual(['Summit Plumbing']);
+    const quayside = (await s.get<Page<BusinessCard>>('/marketplace/businesses?q=quayside')).items[0]!;
+    await s.post(`/marketplace/businesses/${quayside.id}/saved`, { saved: true }, 'PUT');
+    await s.post(`/marketplace/businesses/${quayside.id}/saved`, { saved: true }, 'PUT');
+    expect(await businesses('saved=1')).toEqual(['Quayside Plumbing']);
     expect((await s.get<Page<BusinessCard>>('/marketplace/businesses?saved=1', manager)).total).toBe(0);
-    await s.post(`/marketplace/businesses/${summit.id}/saved`, { saved: false }, 'PUT');
+    await s.post(`/marketplace/businesses/${quayside.id}/saved`, { saved: false }, 'PUT');
     expect(await businesses('saved=1')).toEqual([]);
   });
 });
@@ -285,20 +285,20 @@ describe('sample businesses', () => {
     expect(await counts()).toEqual(once);
     expect(once.workspaces! - before.workspaces!).toBe(12);
     // Nobody else sees them, and nobody can sign in to them.
-    expect((await other.get<Page<BusinessCard>>('/marketplace/businesses?q=summit')).total).toBe(0);
-    const summit = (await s.get<Page<BusinessCard>>('/marketplace/businesses?q=summit')).items[0]!;
-    expect(summit).toMatchObject({ fictional: 1, mine: 0 });
-    expect((await other.call(`/marketplace/businesses/${summit.id}`)).status).toBe(404);
+    expect((await other.get<Page<BusinessCard>>('/marketplace/businesses?q=quayside')).total).toBe(0);
+    const quayside = (await s.get<Page<BusinessCard>>('/marketplace/businesses?q=quayside')).items[0]!;
+    expect(quayside).toMatchObject({ fictional: 1, mine: 0 });
+    expect((await other.call(`/marketplace/businesses/${quayside.id}`)).status).toBe(404);
     expect((await t.env.DB.prepare("SELECT COUNT(*) AS n FROM memberships WHERE workspace_id LIKE 'sample-%'").first<{ n: number }>())!.n).toBe(0);
     // The owner's own records, some of them attached to fictional ones.
     await publish(s, { name: 'My Own Words' }, false);
     const mine = await offering(s, { title: 'My own service' });
     await s.post(`/marketplace/services/${mine}/request`, ASK);
-    const theirs = (await s.get<BusinessPage>(`/marketplace/businesses/${summit.id}`)).listings[0]!;
+    const theirs = (await s.get<BusinessPage>(`/marketplace/businesses/${quayside.id}`)).listings[0]!;
     await s.post(`/marketplace/services/${theirs.id}/request`, { ...ASK, customer: 'Theo Placeholder' });
-    await s.post(`/marketplace/businesses/${summit.id}/saved`, { saved: true }, 'PUT');
-    await s.post('/network/reports', { businessId: summit.id, reason: 'spam', note: '' });
-    await s.post(`/network/blocks/${summit.id}`, { blocked: true }, 'PUT');
+    await s.post(`/marketplace/businesses/${quayside.id}/saved`, { saved: true }, 'PUT');
+    await s.post('/network/reports', { businessId: quayside.id, reason: 'spam', note: '' });
+    await s.post(`/network/blocks/${quayside.id}`, { blocked: true }, 'PUT');
     await s.post('/sample-data', {}); // must not undo any of it
     expect((await s.get<OwnProfile>('/marketplace/profile')).profile.name).toBe('My Own Words');
     await s.post('/sample-data', {}, 'DELETE');

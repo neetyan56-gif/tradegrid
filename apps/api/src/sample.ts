@@ -7,6 +7,8 @@ import type { Env } from './env';
 import { batch } from './batch';
 import { audit, fail, requireOwner } from './member';
 import { localToday } from './queries';
+import { requestDetails } from './receptionist';
+import { callers, tradeServices } from './simulated';
 import { networkData, networkRemoval } from './sampleNetwork';
 import { seatFree } from './team';
 
@@ -102,6 +104,11 @@ sample.post('/', async c => {
     // Hours at a made-up customer rate, and the rest of the fixed total as parts.
     insert('invoice_items', ['id', 'workspace_id', 'invoice_id', 'position', 'kind', 'description', 'quantity_milli', 'unit_cents'], JOBS.flatMap(({ invoice: v, actual = 0 }, i) => (v ? [['labour', `Labour: ${titles[i]}`, actual * 1000, RATE], ['material', 'Parts and supplies', 1000, v.total - actual * RATE]].map((line, n) => [key('item', `${i + 1}-${n}`), workspaceId, key('invoice', i + 1), n, ...line]) : []))),
     insert('payments', ['id', 'workspace_id', 'invoice_id', 'provider_reference', 'amount_cents', 'currency', 'status', 'created_at'], JOBS.flatMap(({ invoice: v }, i) => (v?.paid ? [[key('payment', i + 1), workspaceId, key('invoice', i + 1), key('payment', i + 1), v.paid, currency, 'succeeded', at(v.paidDay!)]] : []))),
+    // Two requests as the AI demonstrations write them, so the review queue has something in it from the start.
+    insert('requests', ['id', 'workspace_id', 'source', 'source_event_key', 'description', 'status', 'urgent', 'details_json', 'created_at'], callers(trade_id).slice(0, 2).map((p, i) => {
+      const details = requestDetails({ services: tradeServices(trade_id), areas: [] }, p.problem, { kind: 'request', service: tradeServices(trade_id)[i]!, urgency: i ? 'normal' : 'urgent', summary: p.problem, reply: '' }, { name: ['Frankie Fable', 'Robin Pretend'][i]!, phone: `416-555-015${i}`, email: '', address: { line: `${i + 3} Storybook Lane`, city: 'Sampleton', region: 'ON', postalCode: '' } });
+      return [key('request', `ai-${i + 1}`), workspaceId, i ? 'vision' : 'phone', key('request', `ai-${i + 1}`), p.problem, 'needs_review', i ? 0 : 1, JSON.stringify(details), at(-1, p.time)];
+    })),
     ...networkData({ workspaceId, name, trade: trade_id, currency, timezone, today, user, at, insert }),
     audit(c, 'sample.added', 'workspace', workspaceId),
   ]);

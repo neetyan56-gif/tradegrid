@@ -11,9 +11,11 @@ import { Avatar, Dialog, Menu, menuItem, StatusTag, Toaster, Tooltip } from './u
 
 type Preferences = { narrow: boolean; closed: string[] };
 const KEY = 'tradegrid-sidebar';
+const stored = () => { try { return JSON.parse(localStorage.getItem(KEY)!) as Partial<Preferences> | null; } catch { return null; } };
 function usePreferences() {
-  const [value, setValue] = useState<Preferences>(() => { try { const p = JSON.parse(localStorage.getItem(KEY)!) as Preferences | null; return { narrow: p?.narrow === true, closed: Array.isArray(p?.closed) ? p.closed : [] }; } catch { return { narrow: false, closed: [] }; } });
-  const save = (next: Preferences) => { setValue(next); try { localStorage.setItem(KEY, JSON.stringify(next)); } catch { /* it just won't be remembered */ } };
+  // Until someone chooses, a tablet starts with the narrow sidebar, so tables and forms keep their room.
+  const [value, setValue] = useState<Preferences>(() => { const p = stored(); return { narrow: typeof p?.narrow === 'boolean' ? p.narrow : window.innerWidth < 1024, closed: Array.isArray(p?.closed) ? p.closed : [] }; });
+  const save = (change: Partial<Preferences>) => { setValue(v => ({ ...v, ...change })); try { localStorage.setItem(KEY, JSON.stringify({ ...stored(), ...change })); } catch { /* it just won't be remembered */ } };
   return [value, save] as const;
 }
 
@@ -31,7 +33,7 @@ function Sidebar({ narrow = false }: { narrow?: boolean }) {
     <nav aria-label="Main navigation" className={`-mx-1 flex-1 px-1 py-3 ${narrow ? '' : 'overflow-y-auto'}`}>{navFor(role).map(({ title, items }) => {
       const closed = !narrow && preferences.closed.includes(title);
       return <div key={title} className="mb-3">{narrow ? <hr className="mx-2 mb-3 border-white/10" />
-        : <button type="button" aria-expanded={!closed} className="flex min-h-8 w-full cursor-pointer items-center justify-between rounded-md px-3 text-xs font-medium tracking-wide text-slate-400 uppercase hover:text-white" onClick={() => save({ ...preferences, closed: closed ? preferences.closed.filter(t => t !== title) : [...preferences.closed, title] })}>{title}<ChevronDown size={14} aria-hidden className={closed ? '-rotate-90' : ''} /></button>}
+        : <button type="button" aria-expanded={!closed} className="flex min-h-8 w-full cursor-pointer items-center justify-between rounded-md px-3 text-xs font-medium tracking-wide text-slate-400 uppercase hover:text-white" onClick={() => save({ closed: closed ? preferences.closed.filter(t => t !== title) : [...preferences.closed, title] })}>{title}<ChevronDown size={14} aria-hidden className={closed ? '-rotate-90' : ''} /></button>}
         {!closed && <ul className="space-y-0.5">{items.map(item => <SidebarLink key={item.to} item={item} narrow={narrow} />)}</ul>}</div>;
     })}</nav>
     <div className={`border-t border-white/10 pt-3 text-sm ${narrow ? 'grid justify-items-center gap-2' : ''}`}>
@@ -46,13 +48,13 @@ function BusinessMenu({ narrow = false }: { narrow?: boolean }) {
   const { session } = useSession();
   const Icon = TRADE_ICONS[info.workspace.trade_id] ?? Building2;
   const icon = <span className="grid size-9 shrink-0 place-items-center rounded-md bg-emerald-brand/25 text-white"><Icon size={18} aria-hidden /></span>;
-  return <Menu label={`Business: ${info.workspace.name}`} panel="left-0 w-60" className={`flex w-full cursor-pointer items-center gap-3 rounded-md text-left hover:bg-white/10 ${narrow ? 'justify-center' : 'border border-white/15 p-2'}`}
-    trigger={narrow ? icon : <>{icon}<span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold">{info.workspace.name}</span><span className="block text-xs text-slate-300">{info.workspace.trade_name}</span></span><ChevronsUpDown size={16} aria-hidden className="shrink-0 text-slate-300" /></>}>
+  return <Menu label={narrow ? `Business: ${info.workspace.name}` : undefined} panel="left-0 w-60" className={`flex w-full cursor-pointer items-center gap-3 rounded-md text-left hover:bg-white/10 ${narrow ? 'justify-center' : 'border border-white/15 p-2'}`}
+    trigger={narrow ? icon : <>{icon}<span className="sr-only">Business: </span><span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold">{info.workspace.name}</span><span className="block text-xs text-slate-300">{info.workspace.trade_name}</span></span><ChevronsUpDown size={16} aria-hidden className="shrink-0 text-slate-300" /></>}>
     {session!.workspaces.map(w => <button key={w.id} type="button" data-close className={menuItem} aria-current={w.id === id || undefined} onClick={() => choose(w.id)}><span className="min-w-0 flex-1 truncate">{w.name}</span>{w.id === id && <Check size={16} className="text-emerald-brand" aria-hidden />}</button>)}
     <Link to="/app/settings" className={`${menuItem} border-t border-slate-200`}><Settings size={16} aria-hidden />Workspace settings</Link>
   </Menu>;
 }
-const Brand = ({ narrow = false }: { narrow?: boolean }) => <Link to="/app" className={`flex items-center gap-2.5 ${narrow ? 'justify-center' : ''}`} aria-label="TradeGrid dashboard"><Grid2X2 className="shrink-0 text-emerald-brand" aria-hidden />{!narrow && <span><span className="block text-lg leading-tight font-bold">TradeGrid</span><span className="block text-xs text-slate-300">Manage. Connect. Grow.</span></span>}</Link>;
+const Brand = ({ narrow = false }: { narrow?: boolean }) => <Link to="/app" className={`flex items-center gap-2.5 ${narrow ? 'justify-center' : ''}`} aria-label={narrow ? 'TradeGrid dashboard' : undefined}><Grid2X2 className="shrink-0 text-emerald-brand" aria-hidden />{!narrow && <span><span className="block text-lg leading-tight font-bold">TradeGrid</span><span className="block text-xs text-slate-300">Manage. Connect. Grow.</span></span>}</Link>;
 
 function GlobalSearch() {
   const { path, manager, id } = useBusiness();
@@ -148,12 +150,12 @@ export default function Shell() {
   const { narrow } = preferences;
   return <div className="min-h-screen md:flex">
     <a href="#main" className="sr-only z-50 rounded-md bg-white p-3 font-semibold focus:not-sr-only focus:absolute">Skip to content</a>
-    <aside className={`sticky top-0 z-20 hidden h-dvh shrink-0 flex-col bg-midnight p-3 text-white md:flex ${narrow ? 'w-[4.5rem]' : 'w-64'}`}>
+    <aside aria-label="Sidebar" className={`sticky top-0 z-20 hidden h-dvh shrink-0 flex-col bg-midnight p-3 text-white md:flex ${narrow ? 'w-[4.5rem]' : 'w-64'}`}>
       <div className="mb-4 px-1 pt-1"><Brand narrow={narrow} /></div><BusinessMenu narrow={narrow} /><Sidebar narrow={narrow} />
     </aside>
     <div className="flex min-w-0 flex-1 flex-col">
       <header className="sticky top-0 z-10 flex min-h-16 flex-wrap items-center gap-x-3 gap-y-2 border-b border-slate-200 bg-white px-4 py-2 md:flex-nowrap md:px-6">
-        <button type="button" className="icon-button -ml-2 hidden md:grid" aria-label={narrow ? 'Expand sidebar' : 'Collapse sidebar'} aria-expanded={!narrow} onClick={() => save({ ...preferences, narrow: !narrow })}>{narrow ? <PanelLeftOpen size={20} aria-hidden /> : <PanelLeftClose size={20} aria-hidden />}</button>
+        <button type="button" className="icon-button -ml-2 hidden md:grid" aria-label={narrow ? 'Expand sidebar' : 'Collapse sidebar'} aria-expanded={!narrow} onClick={() => save({ narrow: !narrow })}>{narrow ? <PanelLeftOpen size={20} aria-hidden /> : <PanelLeftClose size={20} aria-hidden />}</button>
         <button type="button" className="icon-button -ml-2 md:hidden" aria-label="Open menu" onClick={() => setDrawer(true)}><MenuIcon size={22} aria-hidden /></button>
         <div className="min-w-0 flex-1"><Crumbs /><p className="truncate text-xs text-slate-600">{info.workspace.name}</p></div>
         <div className="order-last w-full md:order-none md:flex md:w-auto md:flex-[1.4] md:justify-end"><GlobalSearch /></div>

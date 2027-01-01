@@ -103,6 +103,7 @@ const STATUS_STYLE: Record<JobStatus, [string, string]> = {
   new_request: ['bg-violet-100 text-violet-900', 'bg-violet-600'], scheduled: ['bg-blue-100 text-blue-900', 'bg-blue-600'], in_progress: ['bg-emerald-brand/15 text-midnight', 'bg-emerald-brand'],
   on_hold: ['bg-amber-100 text-amber-900', 'bg-amber-500'], completed: ['bg-slate-200 text-slate-800', 'bg-slate-600'], cancelled: ['bg-white text-slate-600 ring-1 ring-slate-300 ring-inset', 'bg-slate-300'],
 };
+export const StatusDot = ({ status }: { status: JobStatus }) => <span className={`size-2 shrink-0 rounded-full ${STATUS_STYLE[status][1]}`}><span className="sr-only">{STATUS_LABEL[status]}</span></span>;
 export const StatusTag = ({ status }: { status: JobStatus }) => <span className={`tag ${STATUS_STYLE[status][0]}`}><span aria-hidden className={`size-1.5 rounded-full ${STATUS_STYLE[status][1]}`} />{STATUS_LABEL[status]}</span>;
 const INVOICE_STYLE: Record<InvoiceState, string> = { draft: 'bg-slate-200 text-slate-800', sent: 'bg-blue-100 text-blue-900', partially_paid: 'bg-amber-100 text-amber-900', paid: 'bg-emerald-brand/15 text-midnight', overdue: 'bg-red-100 text-red-900', cancelled: 'bg-white text-slate-600 ring-1 ring-slate-300 ring-inset' };
 export const InvoiceTag = ({ state }: { state: InvoiceState }) => <span className={`tag ${INVOICE_STYLE[state]}`}>{INVOICE_LABEL[state]}</span>;

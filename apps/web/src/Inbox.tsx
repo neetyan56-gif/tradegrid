@@ -33,7 +33,7 @@ export default function Inbox() {
           <div className={`card overflow-hidden ${open ? 'max-lg:hidden' : ''}`}>{shown.length ? <ul aria-label="Messages" className="divide-y divide-slate-200">{shown.map(m => <li key={m.id}><button type="button" aria-current={m.id === open?.id || undefined} className="block w-full cursor-pointer border-l-4 border-transparent px-4 py-3 text-left text-sm hover:bg-slate-50 aria-[current]:border-emerald-brand aria-[current]:bg-emerald-brand/10" onClick={() => setOpenId(m.id)}><span className="flex items-center justify-between gap-2"><span className="truncate font-semibold">{m.sender}</span>{m.safety.urgency !== 'normal' && <UrgencyTag urgency={m.safety.urgency} />}</span><span className="mt-0.5 block truncate">{m.subject ?? m.summary}</span><span className="mt-0.5 block text-slate-600">{KIND[m.kind]}</span></button></li>)}</ul> : <EmptyState icon={InboxIcon} title="Nothing here" />}</div>
           {open ? <Message key={open.id} m={open} onBack={() => setOpenId(null)} reload={state.reload} /> : <div className="card max-lg:hidden"><EmptyState icon={Mail} title="Choose a message">Its request, urgency and a suggested reply open here.</EmptyState></div>}</div></>;
     }}</Loaded>
-  </FeaturePage><div className="mt-6"><RequestQueue connect /></div></>;
+  </FeaturePage><div className="mt-6"><RequestQueue besides /></div></>;
 }
 
 function Message({ m, onBack, reload }: { m: InboxMessage; onBack: () => void; reload: () => void }) {

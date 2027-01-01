@@ -1,29 +1,7 @@
 import type { Page } from '@playwright/test';
-import { addSampleData, alert, expect, heading, newBusiness, newEmail, provider, test } from './helpers';
+import { addSampleData, alert, expect, heading, invite, join, newBusiness, newEmail, provider, test } from './helpers';
 
 const main = (page: Page) => page.getByRole('main');
-/** The owner's side of an invitation. Returns the link they would copy. */
-async function invite(owner: Page, name: string, email: string, role = 'Employee') {
-  await owner.goto('/app/team');
-  await owner.getByRole('button', { name: 'Invite employee' }).click();
-  const dialog = owner.getByRole('dialog');
-  await dialog.getByLabel('Full name').fill(name);
-  await dialog.getByLabel('Email').fill(email);
-  await dialog.getByLabel('Role').selectOption(role);
-  await dialog.getByRole('button', { name: /Create link/ }).click();
-  const link = await dialog.getByLabel('Invitation link').inputValue();
-  await dialog.getByRole('button', { name: 'Done' }).click();
-  return link;
-}
-/** The invited person's side, in their own browser: open the link, log in, accept. */
-async function join(page: Page, link: string, email: string) {
-  await page.goto(link);
-  await page.getByRole('link', { name: 'Log in to continue' }).click();
-  await page.getByRole('link', { name: 'Continue to log in' }).click();
-  await provider(page, email);
-  await page.getByRole('button', { name: 'Join the team' }).click();
-}
-
 test('an invited worker joins through their own login and gets the field app, not the owner’s', async ({ page: owner, browser }) => {
   await newBusiness(owner, 'Maple Pipes');
   const email = newEmail('wes');

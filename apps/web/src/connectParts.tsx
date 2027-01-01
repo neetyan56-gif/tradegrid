@@ -67,7 +67,7 @@ export function SaveButton({ b, onDone }: { b: Pick<BusinessCard, 'id' | 'name' 
 /** One business. `end` is what can be done with it on this page. */
 export function BusinessRow({ b, note, end }: { b: BusinessCard; note?: ReactNode; end?: ReactNode }) {
   return <article aria-label={b.name} className="flex flex-col gap-4 py-5 sm:flex-row sm:items-start sm:justify-between"><div className="flex min-w-0 gap-4"><LogoMark trade={b.tradeId} />
-    <div className="min-w-0"><h3 className="flex flex-wrap items-center gap-2 text-base font-semibold"><Link className="underline-offset-4 hover:underline" to={`/app/marketplace/businesses/${b.id}`}>{b.name}</Link><FictionalTag show={b.fictional} />{b.mine ? <span className="tag bg-slate-200 text-slate-800">Yours</span> : null}</h3>
+    <div className="min-w-0"><h3 className="flex flex-wrap items-center gap-2 text-base font-semibold"><Link className="py-0.5 underline-offset-4 hover:underline" to={`/app/marketplace/businesses/${b.id}`}>{b.name}</Link><FictionalTag show={b.fictional} />{b.mine ? <span className="tag bg-slate-200 text-slate-800">Yours</span> : null}</h3>
       <p className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-slate-700"><span>{tradeName(b.tradeId)}</span><OpenLabel value={b.availability} />{b.listings > 0 && <span>{plural(b.listings, 'service')} listed</span>}</p>
       {note && <p className="mt-1.5 text-sm font-medium">{note}</p>}{b.description && <p className="mt-1.5 max-w-prose text-sm text-slate-600">{b.description}</p>}
       {b.areas.length > 0 && <p className="mt-1.5 flex items-start gap-1.5 text-sm text-slate-600"><MapPin size={16} aria-hidden className="mt-0.5 shrink-0" />{b.areas.join(', ')}</p>}</div></div>

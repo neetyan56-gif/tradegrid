@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Catalog, Dashboard, SessionInfo } from '@tradegrid/shared';
-import { business, createWorkspace, financialLeaks, register, send, setup } from './helpers';
+import app from '../src/index';
+import { business, createWorkspace, financialLeaks, ORIGIN, register, send, setup } from './helpers';
 
 let t: Awaited<ReturnType<typeof setup>>;
 beforeAll(async () => { t = await setup(); });
@@ -45,6 +46,15 @@ describe('approved catalog', () => {
 });
 
 describe('onboarding', () => {
+  it('refuses an oversized body before reading it, with and without a stated length', async () => {
+    const { cookie } = await register(t.env, 'Big Body');
+    const big = JSON.stringify({ ...business, name: 'x'.repeat(600_000) });
+    const stream = new ReadableStream({ start(s) { s.enqueue(new TextEncoder().encode(big)); s.close(); } });
+    for (const init of [{ body: big, headers: { 'Content-Length': String(big.length) } }, { body: stream, duplex: 'half', headers: {} }]) {
+      const res = await app.request('/api/v1/workspaces', { method: 'POST', ...init, headers: { Cookie: cookie, Origin: ORIGIN, 'Content-Type': 'application/json', ...init.headers } } as RequestInit, t.env);
+      expect(res.status).toBe(413);
+    }
+  });
   it('requires a session', async () => { expect((await send(t.env, '/workspaces', { body: business })).status).toBe(401); });
 
   it.each([

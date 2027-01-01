@@ -66,9 +66,9 @@ export function Team() {
   </>;
 }
 function Row({ m }: { m: Employee }) {
-  return <li className="relative grid gap-x-6 gap-y-3 p-4 hover:bg-slate-50 md:grid-cols-[1.2fr_1.4fr_auto_5.5rem] md:items-center md:px-5">
+  return <li className="relative grid gap-x-6 gap-y-3 p-4 hover:bg-slate-50 lg:grid-cols-[1.2fr_1.4fr_auto_5.5rem] lg:items-center lg:px-5">
     <div className="flex min-w-0 items-center gap-3"><Avatar text={initials(m.name)} /><div className="min-w-0"><p className="font-semibold break-words"><Link to={`/app/team/${m.id}`} className="after:absolute after:inset-0">{m.name}</Link></p><p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-slate-600">{ROLE_LABEL[m.role]}{m.job_title && `, ${m.job_title}`}<SampleTag show={m.sample} /></p></div></div>
-    {m.active ? <><Status of={m.availability} /><Week of={m.availability} /><p className="text-sm text-slate-600 md:text-right">{plural(m.availability.open_jobs, 'open job')}</p></> : <p className="text-sm text-slate-600">Deactivated. Cannot open this business.</p>}
+    {m.active ? <><Status of={m.availability} /><Week of={m.availability} /><p className="text-sm text-slate-600 lg:text-right">{plural(m.availability.open_jobs, 'open job')}</p></> : <p className="text-sm text-slate-600">Deactivated. Cannot open this business.</p>}
   </li>;
 }
 function Seats({ seats: { used, held, limit } }: Pick<TeamDirectory, 'seats'>) {

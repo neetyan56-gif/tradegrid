@@ -35,9 +35,9 @@ export default function Dashboard() {
   </>;
 }
 
-function Metric({ label, value, note, to }: { label: string; value: string; note: string; to?: string }) {
-  const body = <><dt className="text-sm text-slate-600">{label}</dt><dd className="mt-1 text-2xl font-bold break-words">{value}</dd><dd className="mt-1 text-xs text-slate-600">{note}</dd></>;
-  return <div className="relative bg-white p-4 md:p-5">{body}{to && <Link to={to} aria-label={`Open ${label.toLowerCase()}`} className="absolute inset-0 hover:bg-midnight/[0.03]" />}</div>;
+function Metric({ label, value, note, to, lead }: { label: string; value: string; note: string; to?: string; lead?: boolean }) {
+  return <div className="relative bg-white p-4 md:p-5"><dt className="text-sm text-slate-600">{label}</dt><dd className={`mt-1 font-bold break-words tabular-nums ${lead ? 'text-2xl xl:text-3xl' : 'text-xl'}`}>{value}</dd>
+    <dd className="mt-1 text-xs text-slate-600">{note}{to && <Link to={to} aria-label={`Open ${label.toLowerCase()}`} className="absolute inset-0 hover:bg-midnight/[0.03]" />}</dd></div>;
 }
 function Figures({ data }: { data: Overview }) {
   const { manager, owner, timezone } = useBusiness();
@@ -46,10 +46,10 @@ function Figures({ data }: { data: Overview }) {
   return <>
     {data.hasSample && <p className="notice mb-5"><strong>Sample data is on.</strong> These figures include fictional jobs{cash ? ', invoices and payments' : ''}. {cash && <Link className="link" to="/app/settings?section=sample">Manage sample data</Link>}</p>}
     <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-slate-200 bg-slate-200 lg:grid-cols-4">
-      {cash && <><Metric label="Revenue received" value={money(cash.revenue, cash.currency)} note={`Payments received ${within}`} />
-        <Metric label="Outstanding invoices" value={money(cash.outstanding.cents, cash.currency)} note={`Still owed on ${plural(cash.outstanding.count, 'sent invoice')}${cash.overdue.count ? `, ${cash.overdue.count} overdue` : ''}`} to="/app/invoices?state=open" />
-        <Metric label="Recorded expenses" value={money(cash.expenses, cash.currency)} note={`Job costs entered ${within}`} to="/app/expenses" /></>}
-      <Metric label="Active jobs" value={String(m.activeJobs)} note="Scheduled, in progress or on hold" to="/app/jobs" />
+      {cash && <><Metric lead label="Revenue received" value={money(cash.revenue, cash.currency)} note={`Payments received ${within}`} />
+        <Metric lead label="Outstanding invoices" value={money(cash.outstanding.cents, cash.currency)} note={`Still owed on ${plural(cash.outstanding.count, 'sent invoice')}${cash.overdue.count ? `, ${cash.overdue.count} overdue` : ''}`} to="/app/invoices?state=open" />
+        <Metric lead label="Recorded expenses" value={money(cash.expenses, cash.currency)} note={`Job costs entered ${within}`} to="/app/expenses" /></>}
+      <Metric lead label="Active jobs" value={String(m.activeJobs)} note="Scheduled, in progress or on hold" to="/app/jobs" />
       <Metric label="Completed jobs" value={String(m.completedJobs)} note={`Marked completed ${within}`} to="/app/jobs?status=completed" />
       <Metric label="Upcoming appointments" value={String(m.upcoming)} note="Still to start, in the next 7 days" to="/app/calendar" />
       <Metric label="New customer requests" value={String(m.newRequests)} note="Waiting to be scheduled" to="/app/jobs?status=new_request" />
@@ -60,19 +60,19 @@ function Figures({ data }: { data: Overview }) {
     <div className="mt-5 grid gap-5 xl:grid-cols-3">
       {cash && <Panel title="Revenue and expenses" className="xl:col-span-2" action={<span className="text-slate-600">{period.id === 'today' ? 'Last 7 days' : PERIOD_LABEL[period.id]}, by day</span>}>
         {cash.trend.some(t => t.revenue || t.expenses) ? <MoneyChart data={cash.trend} currency={cash.currency} /> : <div className="-mx-5 -mb-5"><EmptyState icon={Wallet} title="No money recorded in this period" action={<Link className="button-quiet" to="/app/expenses?add=1">Add an expense</Link>}>Payments and expenses appear here on the day they are recorded.</EmptyState></div>}</Panel>}
-      {cash && <Panel title="Money summary" action={<PanelLink to={`/app/expenses?from=${period.from}`}>See expenses</PanelLink>}><p className="text-sm text-slate-600">{within === 'today' ? 'Today' : `Since ${dateLabel(period.from, { month: 'short', day: 'numeric' })}`}</p><dl className="mt-2 space-y-2 text-sm">{([['Invoiced, tax included', cash.invoiced], ['Payments received', cash.revenue], ['Expenses', cash.expenses]] as const).map(([k, v]) => <div key={k} className="flex justify-between gap-4"><dt>{k}</dt><dd className="font-semibold tabular-nums">{money(v, cash.currency)}</dd></div>)}{cash.byCategory.map(c => <div key={c.category} className="flex justify-between gap-4 pl-4 text-slate-600"><dt>{COST_LABEL[c.category]}</dt><dd className="tabular-nums">{money(c.cents, cash.currency)}</dd></div>)}</dl><p className="mt-4 border-t border-slate-200 pt-3 text-sm">{cash.overdue.count ? <><Link className="link" to="/app/invoices?state=overdue">{plural(cash.overdue.count, 'overdue invoice')}</Link>, {money(cash.overdue.cents, cash.currency)} still owed.</> : 'No invoice is overdue.'}</p></Panel>}
-      <Panel title="Jobs by status" action={<PanelLink to="/app/jobs">All jobs</PanelLink>}><StatusChart counts={data.statusCounts} /></Panel>
       <Panel title="Today’s schedule" flush action={<PanelLink to="/app/calendar?view=day">Open day</PanelLink>}>
         <JobList jobs={data.today} time={j => clock(j.scheduled_start!, timezone)} empty={<EmptyState icon={CalendarDays} title="Nothing booked today" action={manager && <Link className="button-quiet" to="/app/jobs/new">Create job</Link>}>Jobs with today’s date show up here in order.</EmptyState>} /></Panel>
+      {cash && <Panel title="Money summary" action={<PanelLink to={`/app/expenses?from=${period.from}`}>See expenses</PanelLink>}><p className="text-sm text-slate-600">{within === 'today' ? 'Today' : `Since ${dateLabel(period.from, { month: 'short', day: 'numeric' })}`}</p><dl className="mt-2 space-y-2 text-sm">{([['Invoiced, tax included', cash.invoiced], ['Payments received', cash.revenue], ['Expenses', cash.expenses]] as const).map(([k, v]) => <div key={k} className="flex justify-between gap-4"><dt>{k}</dt><dd className="font-semibold tabular-nums">{money(v, cash.currency)}</dd></div>)}{cash.byCategory.map(c => <div key={c.category} className="flex justify-between gap-4 pl-4 text-slate-600"><dt>{COST_LABEL[c.category]}</dt><dd className="tabular-nums">{money(c.cents, cash.currency)}</dd></div>)}</dl><p className="mt-4 border-t border-slate-200 pt-3 text-sm">{cash.overdue.count ? <><Link className="link" to="/app/invoices?state=overdue">{plural(cash.overdue.count, 'overdue invoice')}</Link>, {money(cash.overdue.cents, cash.currency)} still owed.</> : 'No invoice is overdue.'}</p></Panel>}
+      <Panel title="Jobs by status" action={<PanelLink to="/app/jobs">All jobs</PanelLink>}><StatusChart counts={data.statusCounts} /></Panel>
       <Panel title="Upcoming jobs" flush action={<PanelLink to="/app/calendar">Calendar</PanelLink>}>
         <JobList jobs={data.upcoming} time={j => <>{day(j.scheduled_start!, timezone)}<br />{clock(j.scheduled_start!, timezone)}</>} empty={<EmptyState icon={ClipboardList} title="No upcoming jobs this week" action={manager && <Link className="button-quiet" to="/app/jobs/new">Create job</Link>}>Give a job a date and it appears here and on the calendar.</EmptyState>} /></Panel>
     </div>
     <div className="mt-5 grid items-start gap-5 xl:grid-cols-3">
       {data.team && <div className="grid min-w-0 gap-5">
       {cash && <Panel title="Outstanding invoices" flush action={<PanelLink to="/app/invoices">All invoices</PanelLink>}>
-        {cash.invoices.length ? <ul className="divide-y divide-slate-100">{cash.invoices.map(i => <li key={i.id} className="flex items-start justify-between gap-3 px-5 py-3 text-sm"><div className="min-w-0"><p className="font-medium"><Link className="underline-offset-4 hover:underline" to={`/app/invoices/${i.id}`}>{i.customer_name}</Link></p><p className="text-slate-600">{i.number}{i.due_date && `, due ${dateLabel(i.due_date, { month: 'short', day: 'numeric' })}`}</p>{i.state === 'overdue' && <InvoiceTag state={i.state} />}</div><p className="num shrink-0 font-semibold">{money(i.total_cents - i.paid_cents, i.currency)}<span className="mt-1 block"><SampleTag show={i.sample} /></span></p></li>)}</ul>
+        {cash.invoices.length ? <ul className="divide-y divide-slate-100">{cash.invoices.map(i => <li key={i.id} className="flex items-start justify-between gap-3 px-5 py-3 text-sm"><div className="min-w-0"><p className="font-medium"><Link className="py-0.5 underline-offset-4 hover:underline" to={`/app/invoices/${i.id}`}>{i.customer_name}</Link></p><p className="text-slate-600">{i.number}{i.due_date && `, due ${dateLabel(i.due_date, { month: 'short', day: 'numeric' })}`}</p>{i.state === 'overdue' && <InvoiceTag state={i.state} />}</div><p className="num shrink-0 font-semibold">{money(i.total_cents - i.paid_cents, i.currency)}<span className="mt-1 block"><SampleTag show={i.sample} /></span></p></li>)}</ul>
           : <EmptyState icon={FileText} title="Nobody owes you money">Sent invoices that are not fully paid are listed here.</EmptyState>}</Panel>}
-      {data.team && <Panel title="Team" flush action={<PanelLink to="/app/team">Open team</PanelLink>}><ul className="divide-y divide-slate-100">{data.team.slice(0, 6).map(p => <li key={p.id} className="flex items-center gap-3 px-5 py-3 text-sm"><Avatar text={initials(p.name)} /><div className="min-w-0 flex-1"><p className="truncate font-medium"><Link className="underline-offset-4 hover:underline" to={`/app/team/${p.id}`}>{p.name}</Link></p><p className="text-slate-600 capitalize">{p.role}</p></div><p className="text-right text-slate-600">{plural(p.open_jobs, 'open job')}<br />{p.today_jobs ? `${p.today_jobs} today` : 'Free today'}</p></li>)}</ul></Panel>}
+      {data.team && <Panel title="Team" flush action={<PanelLink to="/app/team">Open team</PanelLink>}><ul className="divide-y divide-slate-100">{data.team.slice(0, 6).map(p => <li key={p.id} className="flex items-center gap-3 px-5 py-3 text-sm"><Avatar text={initials(p.name)} /><div className="min-w-0 flex-1"><p className="truncate font-medium"><Link className="py-0.5 underline-offset-4 hover:underline" to={`/app/team/${p.id}`}>{p.name}</Link></p><p className="text-slate-600 capitalize">{p.role}</p></div><p className="text-right text-slate-600">{plural(p.open_jobs, 'open job')}<br />{p.today_jobs ? `${p.today_jobs} today` : 'Free today'}</p></li>)}</ul></Panel>}
       </div>}
       {manager && <Panel title="Recent activity" flush>{data.activity.length ? <ActivityList items={data.activity.slice(0, 6)} link /> : <EmptyState icon={History} title="No activity yet">Changes to jobs and customers are recorded here.</EmptyState>}</Panel>}
       <div className="grid min-w-0 gap-5">
@@ -98,7 +98,7 @@ const ACTIONS: Record<string, string> = {
 export function ActivityList({ items, link }: { items: Activity[]; link?: boolean }) {
   const { timezone } = useBusiness();
   return <ol className="divide-y divide-slate-100">{items.map((a, i) => {
-    const target = link && a.entity !== 'workspace' && (a.label ? <Link className="font-medium underline-offset-4 hover:underline" to={`/app/${a.entity}s/${a.entity_id}`}>{a.label}</Link> : `a removed ${a.entity}`);
+    const target = link && a.entity !== 'workspace' && (a.label ? <Link className="font-medium py-0.5 underline-offset-4 hover:underline" to={`/app/${a.entity}s/${a.entity_id}`}>{a.label}</Link> : `a removed ${a.entity}`);
     return <li key={i} className="px-5 py-3 text-sm"><p>{a.actor ?? 'TradeGrid'} {a.status ? <>marked {target || 'this job'} as {STATUS_LABEL[a.status] ?? a.status}</> : <>{ACTIONS[a.action] ?? a.action} {target || (a.entity === 'job' && 'this job')}</>}</p><p className="mt-0.5 text-xs text-slate-600">{dayAndTime(a.at, timezone)}</p></li>;
   })}</ol>;
 }

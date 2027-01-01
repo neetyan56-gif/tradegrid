@@ -180,6 +180,7 @@ test('no page is wider than the screen at any of the six sizes', async ({ page }
     if (path === '/pricing') await expect(page.locator('[data-plan=free]')).toBeVisible();
     for (const width of WIDTHS) {
       await page.setViewportSize({ width, height: 900 });
+      await page.waitForFunction(w => innerWidth === w, width);
       const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
       if (over > 0) wide.push(`${path} at ${width}: ${over}px`);
     }
@@ -192,4 +193,55 @@ test('nothing moves for people who ask for less motion', async ({ page }) => {
   await page.goto('/'); await ready(page);
   await page.getByRole('tab', { name: 'Connect', exact: true }).click();
   expect(await page.evaluate(() => document.getAnimations().length)).toBe(0);
+});
+
+test('the guided tour visits all thirteen topics, says what is real, and its screens work together', async ({ page }) => {
+  const seen = calls(page);
+  await page.goto('/demo'); await ready(page);
+  await page.getByRole('link', { name: 'Take the guided tour' }).click();
+  const tour = page.getByRole('region', { name: 'Guided tour' });
+  const at = async (n: number, title: string, stage: string) => {
+    await expect(tour.getByRole('heading', { name: title, exact: true })).toBeVisible();
+    await expect(tour.getByText(`Stop ${n} of 13`)).toBeVisible();
+    await expect(tour.getByText(stage, { exact: true })).toBeVisible();
+  };
+  const next = () => tour.getByRole('link', { name: /^Next/ }).click();
+  const main = page.getByRole('main');
+  await at(1, 'The website', 'Works today'); await next();
+  await at(2, 'Manage, connect and grow', 'Works today'); await next();
+  await at(3, 'Set up for your trade', 'Works today');
+  await main.getByRole('button', { name: 'Roofing' }).click();
+  await expect(main.getByText('Gutters')).toBeVisible(); await next();
+  await at(4, 'The owner’s morning', 'Works today'); await next();
+  await at(5, 'One job, everything on it', 'Works today'); await next();
+  await at(6, 'TradeGrid Camera', 'Works today');
+  await main.getByRole('button', { name: 'Issue', exact: true }).click();
+  await main.getByRole('button', { name: 'Take photo' }).click();
+  await main.getByRole('button', { name: 'See company photos' }).click();
+  await main.getByRole('button', { name: 'Issue', exact: true }).click();
+  await expect(main.getByRole('listitem').filter({ hasText: 'Kitchen faucet replacement' })).toHaveCount(1);
+  await tour.getByRole('link', { name: 'Return to this stop' }).click();
+  await expect(main.getByText('1 photo filed under the right job.')).toBeVisible(); await next();
+  await at(7, 'The employee’s app', 'Works today');
+  await expect(main.getByText(/\$\d/)).toHaveCount(0);
+  await main.getByRole('button', { name: 'Mark completed' }).click(); await next();
+  await at(8, 'From job to invoice', 'Works today');
+  await expect(main.getByText('$616.98')).toBeVisible(); // 3 hours at $95, $261 of parts, and 13% tax
+  await next();
+  await at(9, 'AI Receptionist', 'Simulated'); await next();
+  await at(10, 'Live Vision', 'Simulated');
+  await main.getByRole('button', { name: 'Start looking' }).click();
+  await main.getByRole('button', { name: 'Next observation' }).click();
+  await expect(main.getByText(/not a diagnosis/)).toBeVisible(); await next();
+  await at(11, 'Marketplace', 'Simulated'); await next();
+  await at(12, 'Network', 'Simulated');
+  await main.getByRole('button', { name: 'Accept referral' }).click();
+  await main.getByRole('button', { name: 'Create job from referral' }).click();
+  await expect(main.getByRole('button', { name: /Leaking pipe beside a furnace/ })).toBeVisible(); await next();
+  await at(13, 'Pricing', 'Works today');
+  for (const text of ['$11', '$28', '$59', '1,480 AI credits']) await expect(main.getByText(text, { exact: true })).toBeVisible();
+  await tour.getByRole('link', { name: 'Explore on your own' }).click();
+  await expect(tour).toHaveCount(0);
+  // Only the public price list is asked for, never a business.
+  expect([...new Set(seen)].sort()).toEqual(['GET /api/v1/auth/session', 'GET /api/v1/catalog']);
 });

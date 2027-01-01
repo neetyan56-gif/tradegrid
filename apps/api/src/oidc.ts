@@ -21,11 +21,13 @@ export function providerFrom(env: Env['Bindings']): Provider | null {
 }
 export const sameIssuer = (a: unknown, b: string) => typeof a === 'string' && a.replace(/\/$/, '') === b.replace(/\/$/, '');
 
+/** Auth0 answers in well under a second. Without a limit, a provider that never answers would hold the login page open. */
+const WAIT = 10_000;
 const discoverySchema = z.object({ issuer: z.string(), authorization_endpoint: z.string().url(), token_endpoint: z.string().url(), jwks_uri: z.string().url(), end_session_endpoint: z.string().url().optional() });
 export type Discovery = z.infer<typeof discoverySchema>;
 export async function discover({ issuer }: Provider): Promise<Discovery> {
   if (!/^(https:\/\/[^/]|http:\/\/(localhost|127\.0\.0\.1)[:/])/.test(issuer)) throw new SignInError('issuer_invalid', 'OIDC_ISSUER is not a full https:// address');
-  const res = await fetch(`${issuer.replace(/\/$/, '')}/.well-known/openid-configuration`).catch(() => null);
+  const res = await fetch(`${issuer.replace(/\/$/, '')}/.well-known/openid-configuration`, { signal: AbortSignal.timeout(WAIT) }).catch(() => null);
   if (!res?.ok) throw new SignInError('provider_unavailable', `provider discovery returned ${res?.status ?? 'no response'}`);
   const doc = discoverySchema.safeParse(await res.json().catch(() => null));
   if (!doc.success) throw new SignInError('issuer_invalid', 'OIDC_ISSUER did not return a discovery document');
@@ -36,7 +38,7 @@ export async function discover({ issuer }: Provider): Promise<Discovery> {
 /** Swaps the one-time code for an ID token. Auth0 answers "access_denied" here when the client ID or secret is wrong, whatever the user typed. */
 export async function exchangeCode(provider: Provider, doc: Discovery, grant: { code: string; verifier: string; redirectUri: string }) {
   const res = await fetch(doc.token_endpoint, {
-    method: 'POST',
+    method: 'POST', signal: AbortSignal.timeout(WAIT),
     body: new URLSearchParams({ grant_type: 'authorization_code', code: grant.code, redirect_uri: grant.redirectUri, client_id: provider.clientId, client_secret: provider.clientSecret, code_verifier: grant.verifier }),
   }).catch(() => null);
   if (!res) throw new SignInError('provider_unavailable', 'token exchange got no response');

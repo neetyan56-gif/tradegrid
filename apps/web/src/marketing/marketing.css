@@ -10,6 +10,7 @@
 .on-dark .btn-secondary { background: transparent; color: white; border-color: #94a3b8; }
 .on-dark .btn-secondary:hover { background: white; color: #101E2D; }
 .on-dark .link { color: white; }
+.on-dark .light .link { color: #101E2D; }
 .site a:focus-visible, .site button:focus-visible, .site input:focus-visible, .site summary:focus-visible, .site [tabindex]:focus-visible { outline: 3px solid #059669; outline-offset: 3px; }
 .on-dark a:focus-visible, .on-dark button:focus-visible, .on-dark input:focus-visible { outline-color: white !important; }
 @media (prefers-reduced-motion: no-preference) {

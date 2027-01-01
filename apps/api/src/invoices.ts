@@ -22,12 +22,12 @@ export const invoiceRows = (today: string, extra = sql``) => sql`SELECT i.id, i.
 
 const invoices = new Hono<Env>();
 
-const taxesSchema = z.array(z.object({ name: z.string().trim().min(1, 'Name the tax').max(40), rate: z.number({ invalid_type_error: 'Enter the tax rate' }).int('A tax rate has at most three decimals').min(1, 'Enter a rate above zero').max(100_000, 'A tax rate is at most 100%') })).max(3, 'An invoice can have up to three taxes');
+const taxesSchema = z.array(z.object({ name: z.string().trim().min(1, 'Name the tax').max(40), rate: z.number({ error: 'Enter the tax rate' }).int('A tax rate has at most three decimals').min(1, 'Enter a rate above zero').max(100_000, 'A tax rate is at most 100%') })).max(3, 'An invoice can have up to three taxes');
 const invoiceSchema = z.object({
   work: z.string().trim().max(2000), notes: z.string().trim().max(2000), issueDate: daySchema, dueDate: daySchema,
   items: z.array(z.object({
     kind: z.enum(LINE_KINDS), description: z.string().trim().min(1, 'Describe every line').max(200),
-    quantity: z.number({ invalid_type_error: 'Enter a quantity' }).min(0.001, 'Enter a quantity above zero').max(1_000_000, 'That quantity is too large').refine(q => Math.abs(q * 1000 - Math.round(q * 1000)) < 1e-6, 'A quantity has at most three decimals'),
+    quantity: z.number({ error: 'Enter a quantity' }).min(0.001, 'Enter a quantity above zero').max(1_000_000, 'That quantity is too large').refine(q => Math.abs(q * 1000 - Math.round(q * 1000)) < 1e-6, 'A quantity has at most three decimals'),
     unitCents: centsSchema,
   })).min(1, 'Add at least one line').max(MAX_LINES, `An invoice can have up to ${MAX_LINES} lines`),
   discountCents: centsSchema, discountRate: z.number().int().min(1, 'Enter a percentage above zero').max(100_000, 'A discount is at most 100%').nullable(), taxes: taxesSchema,
@@ -90,7 +90,7 @@ invoices.get('/billing', requireOwner, async c => c.json<BillingSettings>(await 
 invoices.put('/billing', requireOwner, async c => {
   const input = await readBody(c, z.object({
     email: z.string().trim().toLowerCase().max(200).refine(e => !e || z.string().email().safeParse(e).success, 'Enter a valid email address'), phone: z.string().trim().max(40).regex(/^[0-9+().\-\s x]*$/i, 'Enter a valid phone number'),
-    address: z.string().trim().max(400), taxNumber: z.string().trim().max(60), labourRateCents: centsSchema.nullable(), taxes: taxesSchema, termsDays: z.number({ invalid_type_error: 'Enter a number of days' }).int().min(0).max(365, 'At most 365 days'), notes: z.string().trim().max(2000),
+    address: z.string().trim().max(400), taxNumber: z.string().trim().max(60), labourRateCents: centsSchema.nullable(), taxes: taxesSchema, termsDays: z.number({ error: 'Enter a number of days' }).int().min(0).max(365, 'At most 365 days'), notes: z.string().trim().max(2000),
     logo: z.string().max(140_000, 'This logo is too large').regex(/^[A-Za-z0-9+/]+=*$/, 'This logo is not a picture').nullable(),
   }));
   let logo: string | null = null;

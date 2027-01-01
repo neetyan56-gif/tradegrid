@@ -12,7 +12,7 @@ import { PAPERS } from './receipts';
 import { providersOf, schemas, useProvider } from './providers';
 import { cleanJpeg, photoStore } from './storage';
 
-export const centsSchema = z.number({ invalid_type_error: 'Enter an amount' }).int('Enter an amount with at most two decimals').min(0).max(MAX_CENTS, 'That amount is too large');
+export const centsSchema = z.number({ error: 'Enter an amount' }).int('Enter an amount with at most two decimals').min(0).max(MAX_CENTS, 'That amount is too large');
 /** The category people see. The newer ones are kept beside job_costs.category, whose allowed values are fixed. */
 const CATEGORY = sql.raw(`COALESCE(k.kind, CASE k.category WHEN 'mileage' THEN 'travel' ELSE k.category END)`);
 const categoryColumns = (c: CostCategory) => (c === 'equipment' || c === 'subcontractor' ? { category: 'other', kind: c } : c === 'fuel' || c === 'travel' ? { category: 'mileage', kind: c } : { category: c, kind: null });

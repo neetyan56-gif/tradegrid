@@ -7,5 +7,6 @@ export default defineConfig({
     // Generous because these tests use a real database. A passing test is no slower for it.
     testTimeout: 60_000,
     hookTimeout: 180_000,
+    setupFiles: ['tests/clock.ts'],
   },
 });

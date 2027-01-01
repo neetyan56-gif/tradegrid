@@ -36,7 +36,7 @@ function EditJob({ url }: { url: string }) {
   const state = useApi<JobDetail>(url);
   return <Loaded state={state} what="this job">{({ job: j, team }) => {
     const start = j.scheduled_start && parseTime(j.scheduled_start);
-    return <Editor id={j.id} version={j.version} timezone={timezone} initial={{ title: j.title, isNew: false, customerId: j.customer_id, newCustomer: NEW_CUSTOMER, addressId: j.address_id, newAddress: NO_ADDRESS, category: j.category ?? '', description: j.description ?? '',
+    return <Editor key={j.id} id={j.id} version={j.version} timezone={timezone} initial={{ title: j.title, isNew: false, customerId: j.customer_id, newCustomer: NEW_CUSTOMER, addressId: j.address_id, newAddress: NO_ADDRESS, category: j.category ?? '', description: j.description ?? '',
       date: start ? localDate(start, timezone) : '', time: start ? localTime(start, timezone) : '', durationMinutes: start && j.scheduled_end ? Math.round((parseTime(j.scheduled_end) - start) / 60_000) : 60,
       priority: j.priority, status: j.status, estimatedHours: j.estimated_labor_minutes === null ? '' : String(+(j.estimated_labor_minutes / 60).toFixed(2)), actualHours: String(+(j.total_labor_minutes / 60).toFixed(2)), assignees: team.map(m => m.id) }} />;
   }}</Loaded>;

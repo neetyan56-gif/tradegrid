@@ -107,7 +107,7 @@ function Subscription() {
 }
 
 const PERMISSIONS = [['Jobs', 'All', 'All', 'Assigned to them'], ['Create, edit and archive jobs', 'Yes', 'Yes', 'No'], ['Update progress, notes and materials', 'Yes', 'Yes', 'On their jobs'], ['Customer list', 'Yes', 'Yes', 'No'], ['Work photos', 'All', 'All', 'On their jobs'], ['Team list and availability', 'Yes', 'Yes', 'No'], ['Invite, deactivate and change roles', 'Yes', 'No', 'No'], ['Prices, costs, invoices and revenue', 'Yes', 'No', 'No'], ['Hourly pay and labour costs', 'Yes', 'No', 'No'], ['Settings and AI features', 'Yes', 'View', 'Own account']];
-const Permissions = () => <Panel title="What each role can do" flush action={<Link className="button-quiet" to="/app/team">Open team</Link>}><div className="overflow-x-auto"><table className="table"><thead><tr><th /><th>Owner</th><th>Manager</th><th>Employee</th></tr></thead><tbody>{PERMISSIONS.map(([what, ...who]) => <tr key={what}><th scope="row" className="font-medium text-midnight">{what}</th>{who.map((w, i) => <td key={i}>{w}</td>)}</tr>)}</tbody></table></div></Panel>;
+const Permissions = () => <Panel title="What each role can do" flush action={<Link className="button-quiet" to="/app/team">Open team</Link>}><div className="overflow-x-auto"><table className="table"><thead><tr><th>Permission</th><th>Owner</th><th>Manager</th><th>Employee</th></tr></thead><tbody>{PERMISSIONS.map(([what, ...who]) => <tr key={what}><th scope="row" className="font-medium text-midnight">{what}</th>{who.map((w, i) => <td key={i}>{w}</td>)}</tr>)}</tbody></table></div></Panel>;
 
 function Security() {
   const { session } = useSession();

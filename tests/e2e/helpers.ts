@@ -53,3 +53,25 @@ export async function onboard(page: Page, o: { trade: string; name: string; team
   await next(page);
   await heading(page, 'Ready to create your workspace');
 }
+
+/** The owner's side of an invitation. Returns the link they would copy. */
+export async function invite(owner: Page, name: string, email: string, role = 'Employee') {
+  await owner.goto('/app/team');
+  await owner.getByRole('button', { name: 'Invite employee' }).click();
+  const dialog = owner.getByRole('dialog');
+  await dialog.getByLabel('Full name').fill(name);
+  await dialog.getByLabel('Email').fill(email);
+  await dialog.getByLabel('Role').selectOption(role);
+  await dialog.getByRole('button', { name: /Create link/ }).click();
+  const link = await dialog.getByLabel('Invitation link').inputValue();
+  await dialog.getByRole('button', { name: 'Done' }).click();
+  return link;
+}
+/** The invited person's side, in their own browser: open the link, log in, accept. */
+export async function join(page: Page, link: string, email: string) {
+  await page.goto(link);
+  await page.getByRole('link', { name: 'Log in to continue' }).click();
+  await page.getByRole('link', { name: 'Continue to log in' }).click();
+  await provider(page, email);
+  await page.getByRole('button', { name: 'Join the team' }).click();
+}

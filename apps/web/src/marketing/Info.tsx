@@ -7,7 +7,7 @@ const Top = ({ title, children }: { title: string; children?: ReactNode }) => <s
 const Row = ({ title, children }: { title: string; children: ReactNode }) => <section className="border-b border-slate-300"><div className={`${wrap} grid gap-6 py-12 lg:grid-cols-[22rem_1fr] lg:py-16`}><h2 className="display text-3xl sm:text-4xl">{title}</h2><div className="max-w-3xl space-y-4 text-lg text-slate-700">{children}</div></div></section>;
 
 const GUIDES: [string, string, string[]][] = [
-  ['Set up your business', 'For owners, the first time', ['Open your invitation and log in.', 'Choose your trade or trades. This sets how AI credits are split.', 'Pick a plan. Every plan is a demonstration, and nothing is charged.', 'Add your logo, hourly rate and tax in Settings, under Invoices.']],
+  ['Set up your business', 'For owners, the first time', ['Open your invitation and log in.', 'Choose your trade. This sets how AI credits are split.', 'Pick a plan. Every plan is a demonstration, and nothing is charged.', 'Add your logo, hourly rate and tax in Settings, under Invoices.']],
   ['Book a job', 'For owners and managers', ['Choose New job.', 'Pick a customer, or add one on the spot.', 'Describe the work and set a priority.', 'Give it a date, a time and the people who go.', 'Check the calendar. The job is there straight away.']],
   ['Document a job', 'For everyone on site', ['Open the camera from your phone’s bottom bar.', 'Choose the job, or ask for a suggestion from your location.', 'Take the photo and say what it shows: before, progress, after or an issue.', 'Later, open the job to compare before and after.']],
   ['Invoice a job', 'For owners', ['Open the finished job and choose Create invoice.', 'Check the hours, materials and tax.', 'Save it as a PDF and send it to your customer yourself.', 'Mark it as sent, and write down the payment when it arrives.']],
@@ -21,7 +21,7 @@ export const FaqPage = () => <><PageMeta title="Frequently asked questions" desc
   <div className="bg-white">{([['TradeGrid today', [
     ['Can I sign up?', 'Not by yourself. TradeGrid is at an early stage and accounts are by invitation. You can use the demo without an account.'],
     ['What do “simulated” and “planned” mean?', <StageKey key="k" />],
-    ['Which trades is it for?', 'Plumbing, electrical, HVAC, roofing, construction and landscaping. You can choose more than one.'],
+    ['Which trades is it for?', 'Plumbing, electrical, HVAC, roofing, construction and landscaping. You choose one for your business.'],
     ['Is there an app in the app store?', 'No. TradeGrid runs in the browser on a phone, tablet or computer.'],
     ['Does it work without a connection?', 'The camera keeps photos on the phone until there is a connection. Everything else needs one.']]],
   ['People and privacy', [

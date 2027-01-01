@@ -41,6 +41,17 @@ describe('time zones', () => {
 });
 
 describe('customers', () => {
+  it('refuses a save on top of someone else’s change, also when both arrive at once', async () => {
+    const customerId = await made('/customers', customer);
+    const read = async () => (await get<CustomerDetail>(owner, `/customers/${customerId}`)).customer;
+    const save = (name: string, updatedAt: string | null) => call(owner, `/customers/${customerId}`, { ...customer, name, updatedAt }, 'PUT');
+    const { updated_at: first } = await read();
+    expect((await Promise.all([save('One', first), save('Two', first)])).map(r => r.status).sort()).toEqual([200, 409]);
+    const { name, updated_at: second } = await read();
+    expect((await save('Late', first)).status).toBe(409);
+    expect((await read()).name).toBe(name);
+    expect((await save('In order', second)).status).toBe(200);
+  });
   it('creates, finds and updates a customer, and keeps the address of past jobs', async () => {
     const customerId = await made('/customers', customer);
     const jobId = await makeJob({ customerId, addressId: (await get<CustomerDetail>(owner, `/customers/${customerId}`)).customer.primary_address_id });
@@ -366,6 +377,10 @@ describe('sample data', () => {
     const o = await get<Overview>(boss, '/overview?period=30d', ws);
     expect(o).toMatchObject({ hasSample: true, metrics: { completedJobs: 5, newRequests: 2 }, money: { revenue: 334_500, outstanding: { count: 2, cents: 94_500 } } });
     expect((await get<Page<JobRow>>(owner, '/jobs')).total).toBe(elsewhere);
+    // Every part of the demonstration business has something to show.
+    const parts = ['customers', 'jobs', 'memberships', 'job_assignments', 'invoices', 'payments', 'job_costs', 'job_files', 'requests', 'listings', 'bookings', 'network_connections', 'referrals'];
+    const filled = await Promise.all(parts.map(async table => (await t.env.DB.prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE substr(id, 1, 7) = 'sample-' AND instr(id, ?) > 0`).bind(ws).first<{ n: number }>())!.n ? table : `no ${table}`));
+    expect(filled).toEqual(parts);
 
     // Edits to a sample are not overwritten, and a person's own records keep what they are attached to.
     const [touched, plain] = [`sample-${ws}-job-1`, `sample-${ws}-job-2`];

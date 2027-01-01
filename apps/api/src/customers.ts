@@ -63,7 +63,7 @@ customers.post('/', async c => {
   return c.json({ id }, 201);
 });
 
-const find = (c: Context<Env>) => drizzle(c.env.DB).get<CustomerDetail['customer'] | undefined>(sql`SELECT id, name, company_name, email, phone, notes, primary_address_id, created_at, ${isSample('id')} AS sample
+const find = (c: Context<Env>) => drizzle(c.env.DB).get<CustomerDetail['customer'] | undefined>(sql`SELECT id, name, company_name, email, phone, notes, primary_address_id, created_at, updated_at, ${isSample('id')} AS sample
   FROM customers WHERE workspace_id = ${c.var.member.workspaceId} AND id = ${c.req.param('customerId')} AND archived_at IS NULL`);
 
 customers.get('/:customerId', async c => {
@@ -77,15 +77,18 @@ customers.get('/:customerId', async c => {
 });
 
 customers.put('/:customerId', async c => {
-  const input = await readBody(c, customerSchema);
+  const input = await readBody(c, customerSchema.extend({ updatedAt: z.string().nullable().optional() }));
   const customer = await find(c) ?? fail(404, 'Customer not found');
+  const stale = () => fail(409, 'Someone else changed this customer. Reload the page, then make your change again.');
+  const seen = input.updatedAt === undefined ? customer.updated_at : input.updatedAt;
+  if (customer.updated_at !== seen) stale();
   const address = input.address && await useAddress(c, customer.id, input.address);
   await batch(c.env.DB, [
     ...(address?.statements ?? []),
-    sql`UPDATE customers SET name = ${input.name}, company_name = ${input.companyName || null}, email = ${input.email || null}, phone = ${input.phone || null}, notes = ${input.notes || null},
-      primary_address_id = ${address?.id ?? null}, updated_at = CURRENT_TIMESTAMP WHERE workspace_id = ${c.var.member.workspaceId} AND id = ${customer.id}`,
+    sql`UPDATE customers SET name = CASE WHEN updated_at IS ${seen} THEN ${input.name} END, company_name = ${input.companyName || null}, email = ${input.email || null}, phone = ${input.phone || null}, notes = ${input.notes || null},
+      primary_address_id = ${address?.id ?? null}, updated_at = ${new Date().toISOString()} WHERE workspace_id = ${c.var.member.workspaceId} AND id = ${customer.id}`,
     audit(c, 'customer.updated', 'customer', customer.id),
-  ]);
+  ]).catch(error => { if (String(error).includes('customers.name')) stale(); throw error; }); // saved by someone else since the check above
   return c.json({ id: customer.id });
 });
 export default customers;

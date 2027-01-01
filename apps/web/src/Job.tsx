@@ -13,7 +13,7 @@ export default function Job() {
   const { path } = useBusiness();
   const { jobId } = useParams();
   const state = useApi<JobDetail>(path(`/jobs/${jobId}`));
-  return <Loaded state={state} what="this job">{data => <JobPage data={data} reload={state.reload} />}</Loaded>;
+  return <Loaded state={state} what="this job">{data => <JobPage key={data.job.id} data={data} reload={state.reload} />}</Loaded>;
 }
 type Props = { data: JobDetail; reload: () => void };
 const TABS = [['overview', 'Overview'], ['materials', 'Materials'], ['team', 'Team'], ['photos', 'Photos'], ['notes', 'Notes'], ['costs', 'Costs'], ['activity', 'Activity']] as const;

@@ -195,6 +195,13 @@ describe('managed provider (OpenID Connect)', () => {
     expect(errorOf(await send(oidc(), '/auth/login'))).toBe('provider_unavailable');
     expect(reasons()).toEqual(['provider discovery returned no response']);
   });
+  it('gives up on a provider that never answers', async () => {
+    const limit = vi.spyOn(AbortSignal, 'timeout').mockImplementation(() => AbortSignal.abort(new DOMException('too slow', 'TimeoutError')));
+    vi.stubGlobal('fetch', (_: string, init?: RequestInit) => new Promise((_, reject) => { if (init?.signal?.aborted) reject(init.signal.reason as Error); }));
+    expect(errorOf(await send(oidc(), '/auth/login'))).toBe('provider_unavailable');
+    expect(limit).toHaveBeenCalledWith(10_000);
+    limit.mockRestore();
+  });
   it('says so when the issuer is wrong, instead of blaming the password', async () => {
     vi.stubGlobal('fetch', async () => Response.json({ issuer: 'https://other.example/', authorization_endpoint: `${issuer}a`, token_endpoint: `${issuer}t`, jwks_uri: `${issuer}j` }));
     for (const OIDC_ISSUER of [issuer, 'idp.example', 'http://idp.example/']) expect(errorOf(await send(oidc({ OIDC_ISSUER }), '/auth/login'))).toBe('issuer_invalid');

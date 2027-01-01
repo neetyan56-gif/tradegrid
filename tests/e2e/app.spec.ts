@@ -220,14 +220,19 @@ test('a session that ends while working leads back to login', async ({ page, con
 
 test.describe('on a phone', () => {
   test.use({ viewport: { width: 375, height: 740 } });
-  test('every page fits, and the menu, new job and camera are in reach', async ({ page }) => {
+  test('every page fits at every width, and the menu, new job and camera are in reach', async ({ page }) => {
+    test.setTimeout(180_000);
     await newBusiness(page);
     await addSampleData(page);
-    for (const path of ['', '/jobs', '/jobs/new', '/customers', '/customers/new', '/calendar', '/calendar?view=day', '/calendar?view=upcoming', '/calendar?view=sites', '/team', '/my-day', '/invoices', '/expenses', '/photos', '/photos?view=list', '/camera', '/walkthrough', '/inbox', '/marketplace', '/marketplace?trade=plumbing', '/marketplace/businesses', '/marketplace/requests', '/marketplace/listings', '/marketplace/listings/new', '/marketplace/profile', '/network', '/network/businesses', '/network/opportunities', '/network/referrals', '/network/messages', '/growth', '/intelligence', '/receptionist', '/receptionist?tab=settings', '/receptionist?tab=queue', '/vision', '/credits', '/settings', '/settings?section=subscription', '/help']) {
+    for (const path of ['', '/jobs', '/jobs/new', '/customers', '/customers/new', '/calendar', '/calendar?view=month', '/calendar?view=day', '/calendar?view=upcoming', '/calendar?view=sites', '/team', '/my-day', '/invoices', '/expenses', '/photos', '/photos?view=list', '/camera', '/walkthrough', '/inbox', '/marketplace', '/marketplace?trade=plumbing', '/marketplace/businesses', '/marketplace/requests', '/marketplace/listings', '/marketplace/listings/new', '/marketplace/profile', '/network', '/network/businesses', '/network/opportunities', '/network/referrals', '/network/messages', '/growth', '/intelligence', '/receptionist', '/receptionist?tab=settings', '/receptionist?tab=queue', '/vision', '/credits', '/settings', '/settings?section=subscription', '/help']) {
       await page.goto(`/app${path}`);
       await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
       await page.waitForLoadState('networkidle');
-      expect(await page.evaluate(() => document.documentElement.scrollWidth), path).toBeLessThanOrEqual(375);
+      for (const width of [360, 390, 430, 768, 1024, 1440, 1920, 375]) {
+        await page.setViewportSize({ width, height: 740 });
+        // The new size can reach the page a moment after the call returns.
+        await expect.poll(() => page.evaluate(() => [innerWidth, document.documentElement.scrollWidth]), { message: `${path} at ${width}` }).toEqual([width, width]);
+      }
     }
     await page.goto('/app/jobs');
     await page.getByRole('link', { name: /Drain inspection|Water heater inspection/ }).first().click();

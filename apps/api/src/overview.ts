@@ -29,7 +29,7 @@ overview.get('/overview', async c => {
     db.all<{ status: JobStatus; n: number }>(sql`SELECT ${STATUS} AS status, COUNT(*) AS n FROM jobs j WHERE ${visibleJobs(member)} AND ${live} GROUP BY 1`),
     db.get<{ n: number }>(sql`SELECT COUNT(*) AS n FROM jobs j WHERE ${visibleJobs(member)} AND ${STATUS} = 'completed' AND j.completed_at >= ${period.start} AND j.completed_at < ${period.end}`),
     db.get<{ n: number }>(sql`SELECT COUNT(*) AS n FROM jobs j WHERE ${visibleJobs(member)} AND ${soon}`),
-    jobRows(db, member, sql`${live} AND ${STATUS} NOT IN ('cancelled', 'new_request') AND j.scheduled_start >= ${day.start} AND j.scheduled_start < ${day.end}`, sql`ORDER BY j.scheduled_start LIMIT 10`),
+    jobRows(db, member, sql`${live} AND ${STATUS} NOT IN ('cancelled', 'new_request') AND j.scheduled_start >= ${day.start} AND j.scheduled_start < ${day.end}`, sql`ORDER BY j.scheduled_start LIMIT 50`),
     jobRows(db, member, sql`${soon} AND j.scheduled_start >= ${day.end}`, sql`ORDER BY j.scheduled_start LIMIT 5`),
     jobRows(db, member, sql`${live} AND ${STATUS} = 'new_request'`, sql`ORDER BY j.number DESC LIMIT 5`),
     canManage(member.role) ? activityRows(db, member, 8) : [],

@@ -75,16 +75,16 @@ function EditCustomer({ url }: { url: string }) {
   const state = useApi<CustomerDetail>(url);
   return <Loaded state={state} what="this customer">{({ customer: c, addresses }) => {
     const a = addresses.find(x => x.id === c.primary_address_id);
-    return <CustomerForm id={c.id} initial={{ name: c.name, companyName: c.company_name ?? '', email: c.email ?? '', phone: c.phone ?? '', notes: c.notes ?? '', address: a ? { line: a.address_line, city: a.city ?? '', region: a.region ?? '', postalCode: a.postal_code ?? '' } : NO_ADDRESS }} />;
+    return <CustomerForm key={c.id} id={c.id} updatedAt={c.updated_at} initial={{ name: c.name, companyName: c.company_name ?? '', email: c.email ?? '', phone: c.phone ?? '', notes: c.notes ?? '', address: a ? { line: a.address_line, city: a.city ?? '', region: a.region ?? '', postalCode: a.postal_code ?? '' } : NO_ADDRESS }} />;
   }}</Loaded>;
 }
-function CustomerForm({ id, initial }: { id?: string; initial: CustomerDraft }) {
+function CustomerForm({ id, updatedAt, initial }: { id?: string; updatedAt?: string | null; initial: CustomerDraft }) {
   const { path } = useBusiness();
   const navigate = useNavigate();
   const [value, setValue] = useState(initial);
   const { busy, error, run } = useAction();
   const submit = (e: FormEvent) => { e.preventDefault(); void run(async () => {
-    const saved = await api<{ id: string }>(path(id ? `/customers/${id}` : '/customers'), toCustomer(value), id ? 'PUT' : 'POST');
+    const saved = await api<{ id: string }>(path(id ? `/customers/${id}` : '/customers'), { ...toCustomer(value), updatedAt }, id ? 'PUT' : 'POST');
     toast(id ? 'Customer saved' : 'Customer added');
     navigate(`/app/customers/${saved.id}`, { replace: true });
   }); };

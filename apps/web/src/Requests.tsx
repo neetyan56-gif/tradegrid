@@ -49,17 +49,17 @@ export function RequestActions({ r, onDone }: { r: RequestRow; onDone: () => voi
   return <div><div className="flex flex-wrap gap-2">{r.status === 'rejected' ? <button type="button" className="button-quiet" disabled={busy} onClick={() => decide('needs_review')}>Put back in the queue</button> : <><Link className="button" to={`/app/jobs/new?request=${encodeURIComponent(r.id)}`}>Review and create job</Link><button type="button" className="button-quiet" disabled={busy} onClick={() => decide('rejected')}>Dismiss</button><Link className="button-quiet" to={`/app/network/referrals?request=${encodeURIComponent(r.id)}`}>Refer to another business</Link></>}</div><FormError error={error} /></div>;
 }
 
-/** Every request that waits for the owner, whichever feature wrote it. `connect` keeps to the Marketplace and the Network, and shows nothing when they sent nothing. */
-export function RequestQueue({ onChange, connect }: { onChange?: () => void; connect?: boolean }) {
+/** Every request that waits for the owner, whichever feature wrote it. `besides` leaves out written messages, for the Inbox that lists those itself, and shows nothing when there is nothing else. */
+export function RequestQueue({ onChange, besides }: { onChange?: () => void; besides?: boolean }) {
   const { path, timezone } = useBusiness();
   const state = useApi<RequestRow[]>(path('/requests'));
   const [all, setAll] = useState(false);
   return <Loaded state={state} what="requests">{every => {
-    const rows = connect ? every.filter(r => ['marketplace', 'referral', 'opportunity'].includes(r.source)) : every;
-    if (connect && !rows.length) return null;
+    const rows = besides ? every.filter(r => r.source !== 'email' && r.source !== 'social') : every;
+    if (besides && !rows.length) return null;
     const waiting = rows.filter(r => r.status === 'needs_review');
     const shown = all ? rows : waiting;
-    return <Panel title={`${connect ? 'From the Marketplace and the Network' : 'Waiting for you'}${waiting.length ? ` (${waiting.length})` : ''}`} flush action={rows.length > waiting.length && <button type="button" className="link" onClick={() => setAll(!all)}>{all ? 'Show waiting only' : 'Show decided too'}</button>}>
+    return <Panel title={`${besides ? 'Requests from everywhere else' : 'Waiting for you'}${waiting.length ? ` (${waiting.length})` : ''}`} flush action={rows.length > waiting.length && <button type="button" className="link" onClick={() => setAll(!all)}>{all ? 'Show waiting only' : 'Show decided too'}</button>}>
       {shown.length ? <ul className="divide-y divide-slate-200 border-t border-slate-200">{shown.map(r => { const [label, Icon] = SOURCE[r.source]; return <li key={r.id} className="p-5"><article aria-label={`Request from ${r.details.name}`}><div className="flex flex-wrap items-center gap-2"><Icon size={18} aria-hidden className="text-slate-600" /><h3 className="font-semibold">{r.details.name}</h3><SampleTag show={r.sample} /><span className="text-sm text-slate-600">{label}, {dayAndTime(r.created_at, timezone)}</span></div>
         {r.details.advice && r.status === 'needs_review' && <p className="mt-3 flex gap-2 rounded-md bg-red-50 p-3 text-sm text-red-900"><Siren size={18} aria-hidden className="shrink-0" /><span><strong>{r.details.hazard}.</strong> Call back first and make sure emergency services know.</span></p>}
         <div className="mt-2"><RequestFacts d={r.details} /></div>{r.match && <p className="mt-2 text-sm text-slate-600">Matches your customer <Link className="link" to={`/app/customers/${r.match.id}`}>{r.match.name}</Link></p>}<div className="mt-3"><RequestActions r={r} onDone={() => { state.reload(); onChange?.(); }} /></div></article></li>; })}</ul>

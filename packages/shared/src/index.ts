@@ -87,7 +87,7 @@ export interface Address { line: string; city: string; region: string; postalCod
 export interface SavedAddress { id: string; address_line: string; city: string | null; region: string | null; postal_code: string | null }
 export interface CustomerInput { name: string; companyName: string; email: string; phone: string; notes: string; address: Address | null }
 export interface CustomerRow { id: string; name: string; company_name: string | null; email: string | null; phone: string | null; address: string | null; jobs: number; sample: number }
-export interface CustomerDetail { customer: { id: string; name: string; company_name: string | null; email: string | null; phone: string | null; notes: string | null; primary_address_id: string | null; created_at: string; sample: number }; addresses: SavedAddress[]; jobs: JobRow[] }
+export interface CustomerDetail { customer: { id: string; name: string; company_name: string | null; email: string | null; phone: string | null; notes: string | null; primary_address_id: string | null; created_at: string; updated_at: string | null; sample: number }; addresses: SavedAddress[]; jobs: JobRow[] }
 export interface JobInput {
   title: string; customerId: string | null; newCustomer: CustomerInput | null; addressId: string | null; newAddress: Address | null;
   category: string; description: string; date: string | null; time: string | null; durationMinutes: number;

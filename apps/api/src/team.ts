@@ -13,7 +13,7 @@ import { jobRows, OPEN, STATUS, teamRows } from './queries';
 
 const person = z.object({ jobTitle: z.string().trim().max(80), phone: customerSchema.shape.phone });
 const nameSchema = z.string().trim().min(1, 'Enter a name').max(80);
-const roleSchema = z.enum(STAFF_ROLES, { errorMap: () => ({ message: 'Choose Employee or Manager' }) });
+const roleSchema = z.enum(STAFF_ROLES, 'Choose Employee or Manager');
 
 /** NULL, and so never enough, for a business without a subscription. Enterprise has no number until one is agreed. */
 const limit = (ws: string) => sql`(SELECT COALESCE(s.seat_limit_override, p.seat_limit, 1000000000) FROM subscriptions s JOIN plans p ON p.id = s.plan_id WHERE s.workspace_id = ${ws})`;

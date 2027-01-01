@@ -14,6 +14,7 @@ export const JOBS: DemoJob[] = [
 export const LEAK: DemoJob = { id: 'leak', title: 'Leak through kitchen ceiling', customer: 'Priya Placeholder', address: '25 Madeup Crescent, Sampleton', day: 1, time: '4:00 p.m.', status: 'scheduled', priority: 'urgent', who: 'Alex Fielder', hours: 2, notes: ['From a simulated call. Water is off at the main.'], materials: [] };
 /** The price is the one on the demo's marketplace card. */
 export const BOOKING: DemoJob = { id: 'drain', title: 'Drain cleaning', customer: 'Robin Sample', address: 'Lakeview, Sampleton', day: 3, time: '1:00 p.m.', status: 'scheduled', priority: 'normal', who: 'Sam Porter', hours: 1, notes: ['From a simulated marketplace request. Kitchen drain is slow.'], materials: [] };
+export const REFERRAL: DemoJob = { id: 'furnacePipe', title: 'Leaking pipe beside a furnace', customer: 'Customer of Placeholder Climate', address: 'Old Mill, Sampleton', day: 4, time: '11:00 a.m.', status: 'scheduled', priority: 'normal', who: 'Sam Porter', hours: 2, notes: ['From a simulated referral by Placeholder Climate.'], materials: [] };
 export const BOOKING_PRICE = 20000;
 export const CALL: [who: 'caller' | 'desk', text: string][] = [
   ['desk', 'Summit Plumbing, this is the automated assistant. What can we help with?'],

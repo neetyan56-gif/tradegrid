@@ -1,4 +1,5 @@
 import { Hono } from 'hono';
+import { bodyLimit } from 'hono/body-limit';
 import { secureHeaders } from 'hono/secure-headers';
 import { HTTPException } from 'hono/http-exception';
 import { drizzle } from 'drizzle-orm/d1';
@@ -11,11 +12,14 @@ export type { Env };
 const app = new Hono<Env>();
 app.use('*', secureHeaders());
 app.use('*', requireSameOrigin);
+// Pictures have their own, larger limits where they are received. The biggest other body is a logo, at 140 kB.
+const textLimit = bodyLimit({ maxSize: 512 * 1024, onError: c => c.json({ error: 'This is too much at once. Shorten it and try again.' }, 413) });
+app.use('*', (c, next) => (c.req.method === 'PUT' && /\/(photos\/[^/]+|receipt)$/.test(c.req.path) ? next() : textLimit(c, next)));
 app.get('/api/v1/health', c => c.json({status:'ok',service:'tradegrid-api'}));
 app.get('/api/v1/catalog', async c => c.json(await loadCatalog(drizzle(c.env.DB))));
 app.route('/api/v1/auth', auth);
 app.route('/api/v1/workspaces', workspaces);
 app.route('/api/v1/invitations', invitations);
 app.notFound(c => c.json({error:'Not found'},404));
-app.onError((error,c) => { if (error instanceof HTTPException) return error.getResponse(); console.error('Request failed:',error.name); return c.json({error:'Internal server error'},500); });
+app.onError((error,c) => { if (error instanceof HTTPException) return error.getResponse(); console.error('Request failed:',c.req.method,c.req.routePath,error.name); return c.json({error:'Internal server error'},500); });
 export default app;
