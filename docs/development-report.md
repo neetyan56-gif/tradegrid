@@ -13,7 +13,8 @@ Work done on `feature/staging-deployment` while the founder is away. Updated aft
 | [03.05 Camera, photo library and walkthroughs](missions/03.05.md) | `921b592` | 148 API, 41 browser |
 | [03.06 Employees, invitations and the field worker app](missions/03.06.md) | `40b1d7c` | 180 API, 44 browser |
 | [03.07 Invoices, expenses and job profit](missions/03.07.md) | `369f317` | 227 API, 50 browser |
-| [03.08 AI Intelligence and provider architecture](missions/03.08.md) | The commit titled “Mission 03.08” | 280 API, 56 browser |
+| [03.08 AI Intelligence and provider architecture](missions/03.08.md) | `3f7acc1` | 280 API, 56 browser |
+| [03.11 Public website and brand](missions/03.11.md) | The commit titled “Mission 03.11” | 281 API, 68 browser |
 
 For each mission: TypeScript check, all API tests, all browser tests on a local copy of staging, production and staging website builds, and a dry run of both server builds. No test was skipped or weakened.
 
@@ -40,6 +41,10 @@ Invoices from jobs, payments, a printable invoice, better expenses, a labelled r
 ### Mission 03.08
 
 An AI overview, a receptionist with a playable simulated call, Live Vision, an inbox and an invoice assistant, all ending in a request the owner decides on. Behind them: monthly credit renewal, safe credit counting and sockets for AI companies. No company is connected and no credits are used. What is real and what is not is in [Mission 03.08](missions/03.08.md); the technical side is in [AI providers](architecture/ai-providers.md).
+
+### Mission 03.11
+
+A public website with its own look, 21 pages, menus for desktop and phone, and a demo of a fictional plumbing company that never touches real records. Every feature is labelled as working, simulated or planned. No migration and no change to the server, permissions or Auth0. Choices, measurements and limits are in [Mission 03.11](missions/03.11.md); photo licences are in [Marketing pictures](architecture/marketing-assets.md).
 
 ## Pending database migrations
 
@@ -139,6 +144,26 @@ Mission 03.08, in [docs/screenshots/03.08](screenshots/03.08). Every caller, mes
 | AI Invoice Builder | [view](screenshots/03.08/desktop-invoice-assist.png) | [view](screenshots/03.08/phone-invoice-assist.png) |
 | AI credits | [view](screenshots/03.08/desktop-credits.png) | [view](screenshots/03.08/phone-credits.png) |
 
+Mission 03.11, in [docs/screenshots/03.11](screenshots/03.11). Whole pages, from a local copy of staging. Photographs are credited in [Marketing pictures](architecture/marketing-assets.md).
+
+| | Desktop | Phone |
+| --- | --- | --- |
+| Home | [view](screenshots/03.11/desktop-home.png) | [view](screenshots/03.11/phone-home.png) |
+| Product menu | [view](screenshots/03.11/desktop-menu.png) | [view](screenshots/03.11/phone-menu.png) |
+| Showcase, Document | [view](screenshots/03.11/desktop-showcase-document.png) |  |
+| Showcase, Automate | [view](screenshots/03.11/desktop-showcase-automate.png) |  |
+| Showcase, Connect | [view](screenshots/03.11/desktop-showcase-connect.png) |  |
+| Business Management | [view](screenshots/03.11/desktop-business-management.png) |  |
+| TradeGrid Camera | [view](screenshots/03.11/desktop-camera.png) | [view](screenshots/03.11/phone-camera.png) |
+| AI Intelligence | [view](screenshots/03.11/desktop-ai.png) | [view](screenshots/03.11/phone-ai.png) |
+| Plumbing | [view](screenshots/03.11/desktop-plumbing.png) |  |
+| HVAC | [view](screenshots/03.11/desktop-hvac.png) | [view](screenshots/03.11/phone-hvac.png) |
+| Roofing | [view](screenshots/03.11/desktop-roofing.png) |  |
+| Pricing | [view](screenshots/03.11/desktop-pricing.png) | [view](screenshots/03.11/phone-pricing.png) |
+| About | [view](screenshots/03.11/desktop-about.png) |  |
+| Demo dashboard | [view](screenshots/03.11/desktop-demo.png) | [view](screenshots/03.11/phone-demo.png) |
+| Demo AI request | [view](screenshots/03.11/desktop-demo-request.png) |  |
+
 ## Known bugs
 
 Numbers are from the audit. Number 5 was fixed in Mission 03.06.
@@ -163,6 +188,7 @@ Limits that are decisions, not bugs, are in [Mission 03.03](missions/03.03.md).
 | Materials, expenses, search, in-app notices | Marketplace, Network: preview pages |
 | Invoices, payments written down by hand, print to PDF, expenses, job profit, exports | Delivering invoices, taking payments online, reading receipts (demonstration with fictional receipts) |
 | AI switches, receptionist settings, safety rules, request review and request to job, credit renewal | Calls, messages, picture observations and wording: labelled demonstrations, no credits used |
+| Public website, menus, pricing from the plan catalogue | `/demo`: fictional data kept in the browser, forgotten on reload |
 | Sample data (staging and localhost only) | Job-site positions, shown for sample records only |
 
 ## Manual checks when the founder returns
@@ -184,3 +210,5 @@ Limits that are decisions, not bugs, are in [Mission 03.03](missions/03.03.md).
 15. Load the example messages in Inbox, turn AI inbox on first if needed, and decide on each one.
 16. Decide whether unused AI credits should carry over. Today they do not.
 17. Before choosing AI or phone companies, read [Connecting a real one](architecture/ai-providers.md#connecting-a-real-one).
+18. Walk through the public site on your own phone and computer, and read every headline. Say where the words do not sound like you.
+19. Before launch: check each photo licence and the people in them ([list](architecture/marketing-assets.md#before-launch)), have a lawyer write the privacy and terms pages, and choose a contact address.

@@ -6,3 +6,4 @@
 - [Dashboard](dashboard.md)
 - [Map integration](maps.md) (planned, not built)
 - [Camera and photo storage](camera.md)
+- [Marketing pictures](marketing-assets.md)

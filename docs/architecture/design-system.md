@@ -27,3 +27,12 @@ Plain, dense and quick to read on a job site. `apps/web/src/styles.css` holds th
 | Data | `useApi` to load, `useAction` to save (one at a time, error beside the form) |
 
 Charts are plain HTML, without a library. Revenue emerald and expenses #C2410C were checked for colour-blind readers, and every chart has a table.
+
+## Public website
+
+- Code is in `apps/web/src/marketing`; it shares colours, buttons, labels and scenes with the app and has its own `marketing.css`.
+- Headlines use the `display` class (Inter's display cut). Dark sections use `blueprint` and `on-dark`.
+- Every feature claim carries a stage label: Works today, Simulated or Planned.
+- Photos go through `Photo`, which needs an entry with author and source in `photos.ts`. That entry also fills `/photo-credits`.
+- Product pictures are components in `screens.tsx`, marked inert and described by one label.
+

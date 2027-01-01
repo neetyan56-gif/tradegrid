@@ -1,0 +1,28 @@
+/* Public pages only. Dark sections are the drawing, light sections are the finished job. */
+@font-face { font-family: 'Inter Display'; src: url('@fontsource-variable/inter/files/inter-latin-opsz-normal.woff2') format('woff2-variations'); font-weight: 100 900; font-display: swap; unicode-range: U+0000-00FF, U+2013-2014, U+2018-201D, U+2026; }
+.display { font-family: 'Inter Display', 'Inter Variable', sans-serif; font-weight: 800; letter-spacing: -0.035em; line-height: 0.98; text-wrap: balance; }
+.blueprint { background-color: #101E2D; color: white; background-position: -1px -1px; background-size: 120px 120px, 120px 120px, 24px 24px, 24px 24px;
+  background-image: linear-gradient(rgb(228 231 236 / .09) 1px, transparent 1px), linear-gradient(90deg, rgb(228 231 236 / .09) 1px, transparent 1px), linear-gradient(rgb(228 231 236 / .035) 1px, transparent 1px), linear-gradient(90deg, rgb(228 231 236 / .035) 1px, transparent 1px); }
+/* The diagonal fill a drawing uses for material that has been cut through. */
+.hatch { background-image: repeating-linear-gradient(-45deg, #059669 0 2px, transparent 2px 9px); }
+.site .btn, .site .btn-secondary { border-radius: 4px; min-height: 3.25rem; padding-inline: 1.5rem; text-align: center; }
+.on-dark .btn:hover { background: white; color: #101E2D; }
+.on-dark .btn-secondary { background: transparent; color: white; border-color: #94a3b8; }
+.on-dark .btn-secondary:hover { background: white; color: #101E2D; }
+.on-dark .link { color: white; }
+.site a:focus-visible, .site button:focus-visible, .site input:focus-visible, .site summary:focus-visible, .site [tabindex]:focus-visible { outline: 3px solid #059669; outline-offset: 3px; }
+.on-dark a:focus-visible, .on-dark button:focus-visible, .on-dark input:focus-visible { outline-color: white !important; }
+@media (prefers-reduced-motion: no-preference) {
+  .hero-photo { animation: uncover 900ms cubic-bezier(.2, .7, .2, 1) both; }
+  .hero-screen { animation: slide-in 700ms 250ms cubic-bezier(.2, .7, .2, 1) both; }
+  .swap { animation: swap 260ms ease-out both; }
+  .drop { animation: drop 160ms ease-out both; }
+  .zoom img { transition: transform 500ms cubic-bezier(.2, .7, .2, 1); }
+  .zoom:hover img { transform: scale(1.035); }
+  /* Photos open like a shutter while they scroll in. Browsers without scroll timelines simply show them. */
+  @supports (animation-timeline: view()) { .shutter { animation: uncover linear both; animation-timeline: view(); animation-range: entry 0% entry 55%; } }
+}
+@keyframes uncover { from { clip-path: inset(0 0 100% 0); } to { clip-path: inset(0); } }
+@keyframes slide-in { from { transform: translateX(-28px); opacity: 0; } }
+@keyframes swap { from { transform: translateX(16px); opacity: 0; } }
+@keyframes drop { from { transform: translateY(-6px); opacity: 0; } }

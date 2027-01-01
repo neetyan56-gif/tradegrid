@@ -17,6 +17,8 @@ const PAGE_HEADERS = {
   'X-Content-Type-Options': 'nosniff',
   'X-Frame-Options': 'DENY',
   'Referrer-Policy': 'no-referrer',
+  // Search engines stay out of the test site. Remove this line for the public launch.
+  'X-Robots-Tag': 'noindex, nofollow',
   'Permissions-Policy': 'camera=(self), microphone=(self), geolocation=(self)',
 };
 

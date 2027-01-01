@@ -1,0 +1,19 @@
+/** Every photograph on the public pages. All are CC BY 2.0 and credited at /photo-credits; docs/architecture/marketing-assets.md explains the choice. */
+export const PHOTOS = {
+  framing: { width: 1024, height: 680, alt: 'A framer in an orange shirt kneels on roof trusses under a deep blue sky', title: 'construction worker', author: 'Scott Lewis', source: 'https://www.flickr.com/photos/99781513@N04/15971792021' },
+  pumps: { width: 1024, height: 680, alt: 'Two workers in hard hats line up new pump pipework with a spirit level, seen from above', title: 'secondary pump install', author: 'VIUDeepBay', source: 'https://www.flickr.com/photos/viucsr/5287266112' },
+  valves: { width: 1024, height: 825, alt: 'Copper pipes with red and blue shut-off valves', title: '1598', author: 'Bob Peters', source: 'https://www.flickr.com/photos/22179048@N05/6924066707' },
+  switchgear: { width: 1024, height: 682, alt: 'An electrician in a hard hat and orange vest works on a wall of switchgear', title: 'Work at Cos Cob Switch House', author: 'Metropolitan Transportation Authority of the State of New York', source: 'https://www.flickr.com/photos/mtaphotos/14148079536' },
+  condensers: { width: 1024, height: 768, alt: 'Two outdoor condenser units side by side on a concrete base', title: 'IIT Kanpur', author: 'Johannes Bader', source: 'https://www.flickr.com/photos/johannesbader/4385586905' },
+  tiles: { width: 1024, height: 768, alt: 'A roofer in a hard hat sets curved tiles on wooden battens', title: 'IMG_2848', author: 'Anthony Spratt', source: 'https://www.flickr.com/photos/60323202@N02/5506462924' },
+  shingles: { width: 1024, height: 683, alt: 'A roofer on a ladder strips old shingles down to the wood', title: 'Removing old shingles._6365', author: 'Robert Taylor', source: 'https://www.flickr.com/photos/bobolink/6944673534' },
+  underlay: { width: 1024, height: 683, alt: 'A roofer nails underlay across a roof valley', title: 'Valley overlap', author: 'Brian Robinson', source: 'https://www.flickr.com/photos/dolfindans/3725444890' },
+  drywall: { width: 1024, height: 768, alt: 'A worker screws a drywall sheet to an insulated ceiling', title: 'Ceilings going up', author: 'Matt Thompson', source: 'https://www.flickr.com/photos/pretradec2007/4599345359' },
+  joists: { width: 768, height: 1024, alt: 'A carpenter in a sun hat cuts a floor joist with a circular saw', title: 'floor job', author: 'Ryo Chijiiwa', source: 'https://www.flickr.com/photos/ryochijiiwa/5780697648' },
+  garden: { width: 1024, height: 768, alt: 'A finished garden with a round lawn, stone path, pond and fresh mulch', title: 'S. Kearney St. Residence- Denver', author: 'Jay@MorphoLA', source: 'https://www.flickr.com/photos/53783050@N07/4975997370' },
+  pavers: { width: 1024, height: 683, alt: 'Two workers in hard hats lay brick pavers along string lines', title: 'Alumni Walk Construction 33', author: 'Auburn Alumni Association', source: 'https://www.flickr.com/photos/auburnalumniassociation/7875214118' },
+  'pavers-close': { width: 1024, height: 683, alt: 'Hands press a row of brick pavers into sand beside a string line', title: 'Alumni Walk Construction 23', author: 'Auburn Alumni Association', source: 'https://www.flickr.com/photos/auburnalumniassociation/7845473968' },
+  'tool-belt': { width: 1024, height: 683, alt: 'A worn leather tool belt with a hammer, on a building site', title: '35.Logan.Q14.WDC.4oct05', author: 'Elvert Barnes', source: 'https://www.flickr.com/photos/perspective/50895469' },
+  chisel: { width: 683, height: 1024, alt: 'A carpenter in an orange hard hat chisels a timber post', title: '28.SolarVillage.WDC.2oct05', author: 'Elvert Barnes', source: 'https://www.flickr.com/photos/perspective/49833896' },
+} satisfies Record<string, { width: number; height: number; alt: string; title: string; author: string; source: string }>;
+export type PhotoId = keyof typeof PHOTOS;

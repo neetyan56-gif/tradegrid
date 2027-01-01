@@ -39,6 +39,9 @@ describe('site gateway', () => {
     expect(headers.get('Content-Security-Policy')).toContain("frame-ancestors 'none'");
     expect(headers.get('X-Frame-Options')).toBe('DENY');
   });
+  it('keeps the test site out of search engines', async () => {
+    expect((await visit('/', basic(PASSWORD))).res.headers.get('X-Robots-Tag')).toBe('noindex, nofollow');
+  });
   it('keeps camera, microphone and location to its own pages', async () => {
     const { headers } = (await visit('/app/photos', basic(PASSWORD))).res;
     expect(headers.get('Permissions-Policy')).toBe('camera=(self), microphone=(self), geolocation=(self)');
