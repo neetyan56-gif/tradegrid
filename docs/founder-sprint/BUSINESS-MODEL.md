@@ -1,9 +1,5 @@
 # Business model
 
-**In 20 seconds:** “We plan two kinds of income. First, a monthly plan, from free to 59 US dollars, and custom for larger companies. The receptionist and Live Vision start at Essential. Second, 5 percent of work that comes through the Marketplace. Nobody has paid yet. That is what we want to test.”
-
-Plans are in US dollars. The jobs and invoices in the demo are in Canadian dollars, because the sample business is Canadian. Say so if somebody mixes them.
-
 Nothing can be bought today. No payment company is connected. Every plan in the app is a demonstration.
 
 ## Plans
@@ -32,14 +28,13 @@ Credits start again each month and are not carried over. A failed action gives i
 
 ## Marketplace commission
 
-5% of the agreed price, in whole cents. On $350.00, the example in the demo, that is $17.50, and the business keeps $332.50 before other fees and taxes. Today this is arithmetic only.
+5% of the agreed price, in whole cents. On $200.00 that is $10.00, and the business keeps $190.00. Today this is arithmetic only.
 
-## Two proposed sources of income
+## Three possible sources of income
 
 1. Monthly plans.
-2. Marketplace commission. It needs real customers, a payment company and legal advice.
-
-Extra AI use could become a third one. No price is decided, so leave it out of the pitch.
+2. Extra AI use. No price is decided.
+3. Marketplace commission. It needs real customers, a payment company and legal advice.
 
 ## What we do not know yet
 

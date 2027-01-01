@@ -4,7 +4,7 @@ There are no dates, because the order depends on what pilot businesses say. Each
 
 ## Now: show it
 
-- Deploy the new demo to staging. *Waiting for: founder approval.*
+- Deploy this release to staging. *Waiting for: founder approval.*
 - Check the manual list on real phones. *Waiting for: founder.*
 - Talk to trade business owners before building more. *Waiting for: founder.*
 
@@ -38,4 +38,18 @@ The Network comes first, because it can be useful with a few businesses in one t
 
 ## Also asked for
 
-Material Finder with real supplier prices ([what it needs](../missions/03.14.md#material-finder-later)), recurring jobs, customer reminders, route planning, quotes, a phone app in the stores, accounting links.
+Recurring jobs, customer reminders, route planning, quotes, a phone app in the stores, accounting links.
+
+## Idea for later: Material Finder
+
+Not built, and not in the demo. A contractor describes the parts for a job, compares nearby suppliers, and adds the chosen parts to the job.
+
+It would need:
+
+- Products, prices and stock from suppliers who agree to share them, each shown with the time it was checked. No copying from websites.
+- The address of the job and a list of supplier branches. No tracking of employees.
+- Speech to text, and AI that understands material, size and quantity.
+- Rules that never offer a part of another size or type because it is cheaper. The contractor confirms every part.
+- Later: the contractor’s own prices, discounts for larger amounts, purchase orders, delivery and pickup.
+
+First question: do contractors compare suppliers, or do they always go to the same one?

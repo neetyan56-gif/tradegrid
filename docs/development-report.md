@@ -2,7 +2,7 @@
 
 Work done on `feature/staging-deployment` while the founder is away. Updated after every mission. Nothing here is deployed or merged until the founder approves it.
 
-**Live on staging:** `a4b7100`, deployed and tested by the founder on 2027-01-01, with a real login and a real phone camera. **Waiting for approval:** Mission 03.14.
+**Live on staging:** `2d2936c`, deployed 2026-12-31 18:54 UTC (checked read-only). **Waiting for approval:** everything after it.
 
 ## Missions
 
@@ -16,8 +16,7 @@ Work done on `feature/staging-deployment` while the founder is away. Updated aft
 | [03.08 AI Intelligence and provider architecture](missions/03.08.md) | `3f7acc1` | 280 API, 56 browser |
 | [03.11 Public website and brand](missions/03.11.md) | `629ca64`, `1debd99` | 281 API, 68 browser |
 | [03.09 Marketplace and growth](missions/03.09.md), [03.10 Professional Network](missions/03.10.md) | `89f95c3`, `8a20161`, `12e2cfd`, `7c45092` | 331 API, 71 browser |
-| [03.12 Mobile, polish and security](missions/03.12.md), [03.13 Founder sprint](missions/03.13.md) | `b0a1ae4` to `a4b7100` | 339 API, 74 browser |
-| [03.14 Founder demo and Material Finder](missions/03.14.md) | the newest commit | 339 API, 81 browser |
+| [03.12 Mobile, polish and security](missions/03.12.md), [03.13 Founder sprint](missions/03.13.md) | `b0a1ae4` and the commit after it | 339 API, 74 browser |
 
 For each mission: TypeScript check, all API tests, all browser tests on a local copy of staging, production and staging website builds, and a dry run of both server builds. No test was skipped or weakened.
 
@@ -57,13 +56,7 @@ A marketplace and a network on one shared public profile: search in six trades, 
 
 Every page checked at seven widths, known bugs fixed, a security review, a tested way from the live database to the new one and back, a guided demo with 13 stops, and the [founder sprint documents](founder-sprint/README.md).
 
-### Mission 03.14
-
-The demo as a presentation in three lengths, with one story, presenter notes, keys and full screen, and a concept for finding materials. Only the public demo, its tests and the founder documents changed.
-
 ## Pending database migrations
-
-None. The ones below came with `a4b7100`, which the founder deployed.
 
 | Migration | What it does | Risk |
 | --- | --- | --- |
@@ -232,7 +225,7 @@ Limits that are decisions, not bugs, are in [Mission 03.03](missions/03.03.md).
 | Public profile, services, connections, referrals, subcontracting, messages and growth counts between staging accounts | Commission: arithmetic only, no money moves |
 | Invoices, payments written down by hand, print to PDF, expenses, job profit, exports | Delivering invoices, taking payments online, reading receipts (demonstration with fictional receipts) |
 | AI switches, receptionist settings, safety rules, request review and request to job, credit renewal | Calls, messages, picture observations and wording: labelled demonstrations, no credits used |
-| Public website, menus, pricing from the plan catalogue | `/demo`, in three lengths, with a Material Finder concept: fictional data kept in the browser, forgotten on reload |
+| Public website, menus, pricing from the plan catalogue | `/demo`, with a guided tour: fictional data kept in the browser, forgotten on reload |
 | Sample data (staging and localhost only) | Job-site positions, shown for sample records only |
 
 ## Manual checks when the founder returns
