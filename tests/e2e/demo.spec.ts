@@ -272,12 +272,14 @@ test('once it is open, the demo needs no internet', async ({ page, context }) =>
   const priced = page.waitForResponse('**/api/v1/catalog');
   await page.goto('/demo?stop=1');
   await (await priced).finished();
+  await page.waitForLoadState('networkidle');
   await context.setOffline(true);
-  const seen = watch(page);
+  const wanted: string[] = []; // a file that is fetched only now would be missing on stage
+  page.on('request', r => { wanted.push(r.url()); });
   for (const name of FOUNDER) {
     await expect(title(page)).toHaveText(name);
     if (name === 'Business model') await expect(page.locator('[data-plan=essential]').getByText('$28', { exact: true })).toBeVisible();
     if (name !== FOUNDER.at(-1)) await next(page);
   }
-  expect(seen.errors).toEqual([]);
+  expect(wanted).toEqual([]);
 });
