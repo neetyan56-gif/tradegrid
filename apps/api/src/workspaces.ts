@@ -24,6 +24,8 @@ import receptionist from './receptionist';
 import inbox from './inbox';
 import vision from './vision';
 import intelligence from './intelligence';
+import marketplace from './marketplace';
+import network from './network';
 
 const onboardingSchema = z.object({
   name: z.string().trim().min(1, 'Enter your business name').max(120),
@@ -94,7 +96,7 @@ workspaces.post('/', requireUser, async c => {
 
 // Everything below one business needs a login and an active membership, including routes added later.
 workspaces.use('/:workspaceId/*', requireUser, requireMember);
-for (const [path, routes] of Object.entries({ 'jobs/:jobId/reports': reports, jobs, customers, photos, team, requests, receptionist, inbox, vision, intelligence, 'sample-data': sample })) workspaces.route(`/:workspaceId/${path}`, routes);
+for (const [path, routes] of Object.entries({ 'jobs/:jobId/reports': reports, jobs, customers, photos, team, requests, receptionist, inbox, vision, intelligence, marketplace, network, 'sample-data': sample })) workspaces.route(`/:workspaceId/${path}`, routes);
 for (const routes of [money, invoices, overview, settings]) workspaces.route('/:workspaceId', routes);
 
 workspaces.get('/:workspaceId/dashboard', async c => {

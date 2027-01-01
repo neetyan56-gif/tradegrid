@@ -7,12 +7,13 @@ import type { Env } from './env';
 import { batch } from './batch';
 import { audit, fail, requireOwner } from './member';
 import { localToday } from './queries';
+import { networkData, networkRemoval } from './sampleNetwork';
 import { seatFree } from './team';
 
 /** Listed by address so that production, or any site added later, never has it by accident. */
 const ALLOWED = /^https:\/\/tradegrid-staging\.pages\.dev$|^http:\/\/localhost(:\d+)?$/;
 export const sampleDataAllowed = (origin: string) => ALLOWED.test(origin);
-const requireStaging = createMiddleware<Env>(async (c, next) => (sampleDataAllowed(c.env.APP_ORIGIN) ? next() : c.json({ error: 'Not found' }, 404)));
+export const requireStaging = createMiddleware<Env>(async (c, next) => (sampleDataAllowed(c.env.APP_ORIGIN) ? next() : c.json({ error: 'This part of TradeGrid is not open yet.' }, 404)));
 
 // Five open jobs, then five finished ones.
 const TITLES: Record<string, string[]> = {
@@ -64,7 +65,7 @@ sample.get('/', async c => c.json(await drizzle(c.env.DB).get(sql`SELECT COUNT(*
 sample.post('/', async c => {
   const { workspaceId, id: me } = c.var.member;
   const db = drizzle(c.env.DB);
-  const { trade_id, timezone, currency, last } = await db.get<{ trade_id: string; timezone: string; currency: string; last: number }>(sql`SELECT trade_id, timezone, currency, (SELECT COALESCE(MAX(number), 0) FROM jobs WHERE workspace_id = w.id) AS last FROM workspaces w WHERE id = ${workspaceId}`);
+  const { name, trade_id, timezone, currency, last } = await db.get<{ name: string; trade_id: string; timezone: string; currency: string; last: number }>(sql`SELECT name, trade_id, timezone, currency, (SELECT COALESCE(MAX(number), 0) FROM jobs WHERE workspace_id = w.id) AS last FROM workspaces w WHERE id = ${workspaceId}`);
   const titles = TITLES[trade_id] ?? fail(422, 'There is no sample data for this industry yet');
   const today = localToday(timezone);
   const at = (day: number, time = '12:00') => toInstant(addDays(today, day), time, timezone);
@@ -101,6 +102,7 @@ sample.post('/', async c => {
     // Hours at a made-up customer rate, and the rest of the fixed total as parts.
     insert('invoice_items', ['id', 'workspace_id', 'invoice_id', 'position', 'kind', 'description', 'quantity_milli', 'unit_cents'], JOBS.flatMap(({ invoice: v, actual = 0 }, i) => (v ? [['labour', `Labour: ${titles[i]}`, actual * 1000, RATE], ['material', 'Parts and supplies', 1000, v.total - actual * RATE]].map((line, n) => [key('item', `${i + 1}-${n}`), workspaceId, key('invoice', i + 1), n, ...line]) : []))),
     insert('payments', ['id', 'workspace_id', 'invoice_id', 'provider_reference', 'amount_cents', 'currency', 'status', 'created_at'], JOBS.flatMap(({ invoice: v }, i) => (v?.paid ? [[key('payment', i + 1), workspaceId, key('invoice', i + 1), key('payment', i + 1), v.paid, currency, 'succeeded', at(v.paidDay!)]] : []))),
+    ...networkData({ workspaceId, name, trade: trade_id, currency, timezone, today, user, at, insert }),
     audit(c, 'sample.added', 'workspace', workspaceId),
   ]);
   return c.json({ jobs: JOBS.length }, 201);
@@ -113,6 +115,7 @@ sample.delete('/', async c => {
   const key = keyFor(workspaceId);
   const mine = sql`workspace_id = ${workspaceId} AND substr(id, 1, 7) = 'sample-'`;
   const added = (table: string) => sql.raw(`EXISTS (SELECT 1 FROM ${table} x WHERE x.workspace_id = jobs.workspace_id AND x.job_id = jobs.id AND substr(x.id, 1, 7) <> 'sample-')`);
+  const { name, trade_id } = await db.get<{ name: string; trade_id: string }>(sql`SELECT name, trade_id FROM workspaces WHERE id = ${workspaceId}`);
   const removable = sql`SELECT id FROM jobs WHERE ${mine} AND NOT (${sql.join(['job_notes', 'job_costs', 'job_files', 'job_reports', 'receipts', 'quotes', 'invoices'].map(added), sql` OR `)})`;
   const removeFrom = (table: string) => sql`DELETE FROM ${sql.raw(table)} WHERE workspace_id = ${workspaceId} AND job_id IN (${removable})`;
   const unusedCustomer = sql`SELECT id FROM customers c WHERE c.workspace_id = ${workspaceId} AND substr(c.id, 1, 7) = 'sample-' AND NOT EXISTS (SELECT 1 FROM jobs j WHERE j.workspace_id = c.workspace_id AND j.customer_id = c.id)`;
@@ -128,8 +131,9 @@ sample.delete('/', async c => {
     sql`DELETE FROM jobs WHERE workspace_id = ${workspaceId} AND id IN (${removable})`,
     // Everything the AI demonstrations made. A sample job that stays only loses its link to the request.
     sql`UPDATE jobs SET request_id = NULL WHERE workspace_id = ${workspaceId} AND substr(request_id, 1, 7) = 'sample-'`,
+    ...networkRemoval(workspaceId, name, trade_id),
     ...['vision_sessions', 'call_sessions', 'inbox_messages', 'requests'].map(table => sql`DELETE FROM ${sql.raw(table)} WHERE ${mine}`),
-    sql`DELETE FROM notifications WHERE workspace_id = ${workspaceId} AND kind = 'simulated_call'`,
+    sql`DELETE FROM notifications WHERE workspace_id = ${workspaceId} AND kind IN ('simulated_call', 'simulated_market')`,
     sql`DELETE FROM customer_addresses WHERE workspace_id = ${workspaceId} AND customer_id IN (${unusedCustomer})`,
     sql`DELETE FROM customers WHERE workspace_id = ${workspaceId} AND id IN (${unusedCustomer})`,
     // The fictional team goes completely, also from real jobs they were tried out on.

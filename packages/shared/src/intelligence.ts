@@ -1,3 +1,4 @@
+import type { BookingStatus } from './connect';
 import type { Address, InvoiceSuggestion } from './index';
 import { addDays, localDate, localTime, toInstant } from './time';
 
@@ -79,7 +80,7 @@ export function openings(s: Pick<ReceptionistSettings, 'hours' | 'appointments'>
 }
 
 /* Requests waiting for the owner */
-export const REQUEST_SOURCES = ['phone', 'vision', 'email', 'social'] as const;
+export const REQUEST_SOURCES = ['phone', 'vision', 'email', 'social', 'marketplace', 'referral', 'opportunity'] as const;
 export type RequestSource = typeof REQUEST_SOURCES[number];
 export interface RequestDetails {
   name: string; phone: string; email: string; address: Address | null;
@@ -88,7 +89,7 @@ export interface RequestDetails {
 }
 export interface RequestRow {
   id: string; source: RequestSource; status: 'needs_review' | 'rejected' | 'converted'; description: string; created_at: string; sample: number;
-  details: RequestDetails; job_id: string | null; /** A customer already on the list with this phone or email. */ match: { id: string; name: string } | null;
+  details: RequestDetails; job_id: string | null; /** For a Marketplace request: what was answered there. */ booking: BookingStatus | null; /** A customer already on the list with this phone or email. */ match: { id: string; name: string } | null;
 }
 
 /* The demonstration call */

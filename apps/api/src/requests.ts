@@ -21,13 +21,13 @@ export async function needFeature(c: Context<Env>, featureId: string, on = true)
 
 /** Simulated results get a sample id, so they are labelled everywhere and leave together with the sample data. */
 export const sampleId = (c: Context<Env>, kind: string, key: string) => `sample-${c.var.member.workspaceId}-${kind}-${key}`;
-export const insertRequest = (c: Context<Env>, id: string, r: { source: RequestSource; key: string; description: string; details: RequestDetails }) =>
-  sql`INSERT INTO requests(id, workspace_id, source, source_event_key, description, status, urgent, details_json, created_at) VALUES (${id}, ${c.var.member.workspaceId}, ${r.source}, ${r.key}, ${r.description}, 'needs_review', ${r.details.urgency === 'normal' ? 0 : 1}, ${JSON.stringify(r.details)}, ${new Date().toISOString()})`;
+export const insertRequest = (c: Context<Env>, id: string, r: { source: RequestSource; key: string; description: string; details: RequestDetails }, workspaceId = c.var.member.workspaceId) =>
+  sql`INSERT INTO requests(id, workspace_id, source, source_event_key, description, status, urgent, details_json, created_at) VALUES (${id}, ${workspaceId}, ${r.source}, ${r.key}, ${r.description}, 'needs_review', ${r.details.urgency === 'normal' ? 0 : 1}, ${JSON.stringify(r.details)}, ${new Date().toISOString()})`;
 
 export async function requestRows(db: DrizzleD1Database, workspaceId: string, where: SQL = sql`1`) {
   const known = (column: string) => sql`(SELECT ${sql.raw(column)} FROM customers k WHERE k.workspace_id = r.workspace_id AND k.archived_at IS NULL AND ${isSample('k.id')} = ${isSample('r.id')}
     AND ((k.phone <> '' AND k.phone = json_extract(r.details_json, '$.phone')) OR (k.email <> '' AND k.email = json_extract(r.details_json, '$.email'))) ORDER BY k.rowid LIMIT 1)`;
-  const rows = await db.all<Omit<RequestRow, 'details' | 'match'> & { details_json: string; known_id: string | null; known_name: string | null }>(sql`SELECT r.id, r.source, r.status, r.description, r.created_at, ${isSample('r.id')} AS sample, r.details_json, j.id AS job_id, ${known('k.id')} AS known_id, ${known('k.name')} AS known_name
+  const rows = await db.all<Omit<RequestRow, 'details' | 'match'> & { details_json: string; known_id: string | null; known_name: string | null }>(sql`SELECT r.id, r.source, r.status, r.description, r.created_at, ${isSample('r.id')} AS sample, r.details_json, j.id AS job_id, (SELECT b.status FROM bookings b WHERE b.workspace_id = r.workspace_id AND b.request_id = r.id) AS booking, ${known('k.id')} AS known_id, ${known('k.name')} AS known_name
     FROM requests r LEFT JOIN jobs j ON j.workspace_id = r.workspace_id AND j.request_id = r.id WHERE r.workspace_id = ${workspaceId} AND r.details_json IS NOT NULL AND ${where}
     ORDER BY r.status = 'needs_review' DESC, r.urgent DESC, r.created_at DESC, r.rowid DESC LIMIT 50`);
   return rows.map(({ details_json, known_id, known_name, ...r }): RequestRow => ({ ...r, details: JSON.parse(details_json) as RequestDetails, match: known_id && known_name ? { id: known_id, name: known_name } : null }));
@@ -46,6 +46,7 @@ requests.post('/:requestId/convert', requireOwner, async c => {
   const request = await findRequest(c);
   const taken = () => fail(409, 'This request was already decided. Reload the page to see it.');
   if (request.status !== 'needs_review') taken();
+  if (request.source === 'marketplace' && !await drizzle(c.env.DB).get(sql`SELECT 1 FROM bookings WHERE workspace_id = ${c.var.member.workspaceId} AND request_id = ${request.id} AND status = 'accepted'`)) fail(409, 'Accept this request in the Marketplace first');
   const id = await createJob(c, input, { requestId: request.id, sample: !!request.sample, extra: jobId => [
     sql`UPDATE requests SET status = CASE WHEN status = 'needs_review' THEN 'converted' END, decided_by = ${c.var.user.id}, decided_at = CURRENT_TIMESTAMP WHERE workspace_id = ${c.var.member.workspaceId} AND id = ${request.id}`,
     audit(c, 'request.converted', 'job', jobId),
@@ -56,6 +57,7 @@ requests.post('/:requestId/status', requireOwner, async c => {
   const { status } = await readBody(c, z.object({ status: z.enum(['needs_review', 'rejected']) }));
   const request = await findRequest(c);
   if (request.status === 'converted') fail(409, 'This request is already a job');
+  if (request.source === 'marketplace') fail(409, 'Answer this request in the Marketplace, so the customer hears about it');
   await batch(c.env.DB, [sql`UPDATE requests SET status = ${status}, decided_by = ${c.var.user.id}, decided_at = CURRENT_TIMESTAMP WHERE workspace_id = ${c.var.member.workspaceId} AND id = ${request.id} AND status <> 'converted'`]);
   return c.json({ status });
 });
