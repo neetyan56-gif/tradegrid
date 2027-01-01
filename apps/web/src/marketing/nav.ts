@@ -22,7 +22,7 @@ export const NAV: NavGroup[] = [
     { label: 'Construction', to: '/industries/construction', about: 'Long jobs with many costs' },
     { label: 'Landscaping', to: '/industries/landscaping', about: 'Crews, visits and seasons' },
   ] },
-  { id: 'connect', label: 'Connect', intro: 'Planned: a place for trades to find work, and each other.', photo: 'pavers', links: [
+  { id: 'connect', label: 'Connect', intro: 'Simulated: a place for trades to find work, and each other.', photo: 'pavers', links: [
     { label: 'Marketplace', to: '/product/marketplace', about: 'Customers find and book a trade' },
     { label: 'Professional Network', to: '/product/network', about: 'Profiles and trade communities' },
     { label: 'Business Referrals', to: '/product/network#referrals', about: 'Pass on the work you cannot take' },

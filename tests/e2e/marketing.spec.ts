@@ -80,7 +80,7 @@ test('the showcase changes its words, picture and links, with the mouse or the a
   await expect(panel.getByRole('listitem').filter({ hasText: 'Works today' })).toHaveCount(0);
   await page.keyboard.press('End');
   await expect(tab('Connect')).toHaveAttribute('aria-selected', 'true');
-  await expect(panel.getByRole('listitem').filter({ hasText: 'Planned' })).toHaveCount(4);
+  await expect(panel.getByRole('listitem').filter({ hasText: 'Simulated' })).toHaveCount(4);
 });
 
 test('the before and after slider works with the keyboard', async ({ page }) => {
@@ -116,7 +116,7 @@ test('prices, seats, credits and features are the approved ones', async ({ page 
   for (const name of [/^AI receptionist/, /^Live Vision/]) await expect(row(name)).toHaveText(['Not included', 'Not included', 'Included', 'Included', 'Included']);
   await expect(row(/^AI inbox/)).toHaveText(['Not included', 'Included', 'Included', 'Included', 'Included']);
   await page.getByText('What does the Marketplace cost?').click();
-  await expect(page.getByText(/A 5% commission is planned/)).toBeVisible();
+  await expect(page.getByText(/the business receives \$190/)).toBeVisible();
   await expect(page.getByRole('main').getByRole('button', { name: /buy|subscribe|checkout|trial/i })).toHaveCount(0);
 });
 
@@ -136,7 +136,11 @@ test('the demo runs without a login, asks the server for no business data, and f
   await page.getByRole('button', { name: 'Before', exact: true }).click();
   await expect(page.getByRole('main').getByRole('img')).toHaveCount(1);
   await demo.getByRole('link', { name: 'Marketplace' }).click();
-  await expect(page.getByText('Booking and payment are not built.')).toBeVisible();
+  await page.getByRole('button', { name: 'Ask for a visit as Robin Sample' }).click();
+  await page.getByRole('button', { name: 'Accept' }).click();
+  await expect(page.getByText('$190.00')).toBeVisible(); // $200 less 5%
+  await page.getByRole('button', { name: 'Turn it into a job' }).click();
+  await page.getByRole('button', { name: /Drain cleaning/ }).click();
   await page.reload();
   await demo.getByRole('link', { name: 'Calendar' }).click();
   await expect(page.getByRole('button', { name: /Kitchen faucet replacement/ })).toBeVisible();
@@ -146,6 +150,7 @@ test('the demo runs without a login, asks the server for no business data, and f
 
 test('a signed-in person sees only fictional data in the demo, and a way back to their own business', async ({ page }) => {
   await newBusiness(page, 'Quiet Harbour Repairs');
+  await page.waitForLoadState('networkidle'); // the dashboard's own requests are not the demo's
   const seen = calls(page);
   await page.goto('/demo'); await ready(page);
   await expect(page.getByText('Quiet Harbour Repairs')).toHaveCount(0);

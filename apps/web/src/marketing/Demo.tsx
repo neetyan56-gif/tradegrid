@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { BriefcaseBusiness, CalendarDays, FileText, Images, LayoutDashboard, PhoneCall, RotateCcw, Store } from 'lucide-react';
 import { DemoTag } from '../ui';
-import { CALL, JOBS, LEAK, type DemoJob } from './demoData';
+import { BOOKING, CALL, JOBS, LEAK, type DemoJob } from './demoData';
 import { PageMeta, wrap } from './parts';
 import { Bubble, CalendarScreen, DashboardScreen, GalleryScreen, InvoiceScreen, JobScreen, MarketplaceScreen } from './screens';
 
@@ -10,7 +10,7 @@ const SCREENS = [['dashboard', 'Dashboard', LayoutDashboard], ['job', 'Job detai
 type ScreenId = (typeof SCREENS)[number][0];
 const HINT: Record<ScreenId, string> = {
   dashboard: 'Choose a job in today’s schedule to open it.', job: 'Start or finish the job and see the calendar and dashboard change.', calendar: 'Choose a visit to open the job.', photos: 'Filter by stage. Stock photos and drawings stand in for real job photos.',
-  invoice: 'Built from the hours and materials of the open job.', request: 'Step through a scripted call, then turn it into a job.', marketplace: 'A preview of something planned. Nothing here can be booked.',
+  invoice: 'Built from the hours and materials of the open job.', request: 'Step through a scripted call, then turn it into a job.', marketplace: 'Ask for a visit as a customer, then answer as the business.',
 };
 function RequestScreen({ made, onCreate }: { made: boolean; onCreate: () => void }) {
   const [heard, setHeard] = useState(made ? CALL.length : 1);
@@ -29,9 +29,11 @@ export default function Demo() {
   const open = (id: string) => { setOpenId(id); go('job'); };
   const job = jobs.find(j => j.id === openId)!;
   const made = jobs.some(j => j.id === LEAK.id);
+  const booked = jobs.some(j => j.id === BOOKING.id);
   const views: Record<ScreenId, ReactNode> = {
     dashboard: <DashboardScreen jobs={jobs} onOpen={open} />, job: <JobScreen job={job} onStatus={(status: DemoJob['status']) => setJobs(jobs.map(j => (j.id === job.id ? { ...j, status } : j)))} onInvoice={() => go('invoice')} />,
-    calendar: <CalendarScreen jobs={jobs} onOpen={open} />, photos: <GalleryScreen pick />, invoice: <InvoiceScreen job={job} />, marketplace: <MarketplaceScreen />,
+    calendar: <CalendarScreen jobs={jobs} onOpen={open} />, photos: <GalleryScreen pick />, invoice: <InvoiceScreen job={job} />, 
+    marketplace: <MarketplaceScreen key={round} made={booked} onCreate={() => { if (!booked) setJobs([...jobs, BOOKING]); go('calendar'); }} />,
     request: <RequestScreen key={round} made={made} onCreate={() => { if (!made) setJobs([...jobs, LEAK]); go('calendar'); }} />,
   };
   return <><PageMeta title="Demo" description="Explore TradeGrid with a fictional plumbing company. No login, and nothing is saved." />

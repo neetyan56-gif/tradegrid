@@ -25,7 +25,7 @@ const STAGE = { works: ['Works today', 'bg-white text-midnight ring-1 ring-emera
 export type Stage = keyof typeof STAGE;
 /** Says how real a feature is. Required beside anything a visitor could mistake for finished. */
 export const StageTag = ({ stage }: { stage: Stage }) => <span className={`tag ${STAGE[stage][1]}`}>{STAGE[stage][0]}</span>;
-export const StageKey = () => <dl className="space-y-2 text-sm">{([['works', 'You can use it with real records.'], ['simulated', 'You can try it, but the AI part follows a script.'], ['planned', 'Not built yet.']] as const).map(([s, text]) => <div key={s} className="flex items-baseline gap-3"><dt className="w-24 shrink-0"><StageTag stage={s} /></dt><dd>{text}</dd></div>)}</dl>;
+export const StageKey = () => <dl className="space-y-2 text-sm">{([['works', 'You can use it with real records.'], ['simulated', 'You can try it with a scripted AI or with fictional businesses.'], ['planned', 'Not built yet.']] as const).map(([s, text]) => <div key={s} className="flex items-baseline gap-3"><dt className="w-24 shrink-0"><StageTag stage={s} /></dt><dd>{text}</dd></div>)}</dl>;
 
 /** A dimension line from a drawing. The words say what is being measured. */
 export const Measure = ({ children, className = '' }: { children: ReactNode; className?: string }) => <p className={`flex items-center gap-3 text-sm ${className}`}><span aria-hidden className="h-px flex-1 bg-current opacity-50 before:relative before:-top-1.5 before:block before:h-3 before:w-px before:bg-current" /><span className="text-center">{children}</span><span aria-hidden className="h-px flex-1 bg-current opacity-50 before:relative before:-top-1.5 before:ml-auto before:block before:h-3 before:w-px before:bg-current" /></p>;

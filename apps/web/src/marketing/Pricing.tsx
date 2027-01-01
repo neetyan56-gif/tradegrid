@@ -49,7 +49,7 @@ export default function Pricing() {
     <section className="bg-[#F5F7FA]"><div className={`${wrap} grid gap-10 py-20 lg:grid-cols-[22rem_1fr]`}><h2 className="display text-4xl sm:text-5xl">Pricing questions</h2><Faq items={[
       ['Can I buy a plan today?', 'No. Billing is not switched on, and no card is asked for anywhere. The plans you see in the app are demonstrations.'],
       ['Is there a discount for paying yearly?', 'Nothing has been decided. The prices here are per month.'],
-      ['What does the Marketplace cost?', 'A 5% commission is planned on work booked and paid through the Marketplace. The Marketplace is not built, so nothing is charged.'],
+      ['What does the Marketplace cost?', 'A 5% commission on work booked through it. On a $200 service that is $10, and the business receives $190 before any other costs that apply. Today the Marketplace is a simulation, so nothing is charged.'],
       ['How much photo storage do I get?', 'Not decided yet, so no number is promised here.'],
       ['What happens when AI credits run out?', 'AI features stop until the next month. Jobs, photos and invoices keep working.'],
       ['How does Enterprise work?', 'Price, users and credits are agreed with you. There is no sales desk yet.']]} /></div></section>
